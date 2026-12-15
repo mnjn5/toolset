@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:12px;font:12px/1.5 Inter,'Malgun Gothic',sans-serif;color:var(--figma-color-text,#222);background:var(--figma-color-bg,#fff)}
+  h2{font-size:12px;margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--figma-color-border,#ddd)}
+  h2:first-of-type{border:0;margin-top:0;padding-top:0}
+  .hint{color:var(--figma-color-text-secondary,#777);font-size:11px;margin:2px 0 6px}
+  button{font:inherit;padding:4px 9px;border:1px solid var(--figma-color-border,#bbb);background:var(--figma-color-bg-secondary,#f5f5f5);color:inherit;border-radius:4px;cursor:pointer}
+  button.primary{background:#0d99ff;border-color:#0d99ff;color:#fff;font-weight:700;width:100%;padding:8px;margin-top:8px}
+  button:disabled{opacity:.45;cursor:default}
+  button.sm{padding:2px 7px;font-size:11px}
+  table{width:100%;border-collapse:collapse}
+  td{padding:4px 2px;border-bottom:1px solid var(--figma-color-border,#eee);vertical-align:middle}
+  td.k{width:150px}
+  td.n{color:var(--figma-color-text-secondary,#777);word-break:break-all}
+  td.n.set{color:#14ae5c;font-weight:700}
+  td.b{white-space:nowrap;text-align:right;width:92px}
+  .sw{display:inline-block;width:16px;height:12px;vertical-align:-2px;margin-right:5px;border:1px solid #555}
+  label{display:block;margin:3px 0}
+  input[type=text]{width:100%;padding:3px 5px;border:1px solid var(--figma-color-border,#bbb);border-radius:3px;background:transparent;color:inherit;font:inherit}
+  .row{display:flex;gap:6px}.row>*{flex:1}
+  #sel{margin:4px 0 8px;padding:5px 7px;border-radius:4px;background:var(--figma-color-bg-secondary,#f1f1f1);font-size:11px}
+  #log{margin-top:10px;max-height:130px;overflow:auto;font-size:11px;white-space:pre-wrap;border:1px solid var(--figma-color-border,#ddd);border-radius:4px;padding:5px;display:none}
+  #log .warn{color:#c77700}#log .error{color:#d42b2b}#log .ok{color:#14ae5c}
+</style></head>
+<body>
+<h2>1. draw.io 파일 불러오기</h2>
+<input type="file" id="file" accept=".drawio,.xml">
+<div class="hint">.drawio / .xml (압축 저장본도 지원). 여러 페이지는 각각 하나의 프레임이 됩니다.</div>
+<div id="pages"></div>
+
+<h2>2. 도형 종류별 Figma 컴포넌트 지정</h2>
+<div class="hint">파일에서 발견한 도형을 "모양 + 채우기색 + 점선 여부"로 묶었습니다. Figma에서 컴포넌트(또는 인스턴스)를 선택하고 행의 [지정]을 누르세요. 미지정은 원본 스타일의 기본 도형으로 그립니다. 지정은 저장됩니다.</div>
+<div id="sel">현재 선택: 없음</div>
+<table id="map"><tr><td class="hint">파일을 먼저 불러오세요.</td></tr></table>
+
+<h2>3. 옵션</h2>
+<label><input type="checkbox" id="oUse" checked> 지정한 컴포넌트 사용</label>
+<label><input type="checkbox" id="oResize"> 컴포넌트 크기를 draw.io 도형 크기에 강제로 맞춤 (끄면 컴포넌트 기본 크기·글꼴 유지, 도형 중심에 배치)</label>
+<div class="row" style="margin:4px 0"><div>위치 간격 배율<input type="text" id="oScale" value="1"></div><div class="hint" style="align-self:end">자동 조정 위에 추가로 곱함(기본 1)</div></div>
+<label><input type="checkbox" id="oAuto" checked> 간격 자동 조정 (컴포넌트가 도형보다 크면 위치 간격을 벌려 겹침 방지)</label>
+<label><input type="checkbox" id="oLegend"> 범례 도형도 변환</label>
+<label><input type="checkbox" id="oOne" checked> 단계 화면은 '1단계 정보제공동의'처럼 한 줄로 합침 (끄면 줄바꿈 그대로)</label>
+<label><input type="checkbox" id="oConn" checked> 연결선을 Figma 커넥터로 연결 (불가하면 선으로 대체)</label>
+<label><input type="checkbox" id="oBg" checked> 흰색 배경 프레임</label>
+<div class="hint" style="margin-top:6px">아래 글꼴은 컴포넌트를 지정하지 않은 기본 도형에만 적용됩니다. 컴포넌트는 항상 자기 글꼴을 씁니다.</div>
+<div class="row">
+  <div>글꼴<input type="text" id="fFam" value="Pretendard"></div>
+  <div>일반<input type="text" id="fReg" value="Regular"></div>
+  <div>굵게<input type="text" id="fBold" value="Bold"></div>
+</div>
+<button class="primary" id="go" disabled>Figma로 변환</button>
+<div id="log"></div>
+
+<script>
+var mapping = {}, pagesData = [], sigInfo = {};
+var $ = function (id) { return document.getElementById(id); };
+
+// ───── draw.io 파싱 ─────
+async function inflateRaw(b64) {
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  var ds = new DecompressionStream('deflate-raw');
+  var stream = new Blob([bytes]).stream().pipeThrough(ds);
+  var txt = await new Response(stream).text();
+  return decodeURIComponent(txt);
+}
+function parseStyle(s) {
+  var o = { _tokens: [] };
+  (s || '').split(';').forEach(function (kv) {
+    if (!kv) return;
+    var i = kv.indexOf('=');
+    if (i < 0) o._tokens.push(kv); else o[kv.slice(0, i)] = kv.slice(i + 1);
+  });
+  return o;
+}
+function plain(v) {
+  if (!v) return '';
+  if (/<[a-z][\s\S]*>/i.test(v)) {
+    var h = v.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li|h\d)>/gi, '\n');
+    var d = new DOMParser().parseFromString(h, 'text/html');
+    return d.body.textContent.replace(/\n+$/, '').replace(/ /g, ' ');
+  }
+  return v;
+}
+var SHAPES = ['ellipse', 'rhombus', 'triangle', 'hexagon', 'parallelogram', 'step', 'text', 'swimlane', 'cylinder', 'document', 'process'];
+function shapeOf(st) {
+  if (st.shape) return st.shape.replace(/^mxgraph\./, '');
+  for (var i = 0; i < st._tokens.length; i++) if (SHAPES.indexOf(st._tokens[i]) >= 0) return st._tokens[i];
+  return 'rect';
+}
+function col(v) { return v && /^#[0-9a-f]{3,6}$/i.test(v) ? v.toUpperCase() : (v === 'none' ? 'none' : null); }
+
+function parseModel(model, name) {
+  var cells = {}, order = [];
+  [].slice.call(model.querySelectorAll('mxCell, object, UserObject')).forEach(function (el) {
+    var tag = el.tagName.toLowerCase();
+    // UserObject/object 안쪽의 mxCell은 바깥 래퍼와 한 셀이므로 따로 읽지 않음(읽으면 id 없는 빈 복제 셀이 생김)
+    if (tag === 'mxcell' && el.parentElement && /^(userobject|object)$/i.test(el.parentElement.tagName)) return;
+    var cell = tag === 'mxcell' ? el : el.querySelector('mxCell');
+    if (!cell) return;
+    var id = el.getAttribute('id') || cell.getAttribute('id');
+    var g = cell.querySelector('mxGeometry');
+    var rec = { id: id, parent: cell.getAttribute('parent'), vertex: cell.getAttribute('vertex') === '1', edge: cell.getAttribute('edge') === '1',
+      source: cell.getAttribute('source'), target: cell.getAttribute('target'),
+      value: tag === 'mxcell' ? cell.getAttribute('value') : (el.getAttribute('label') || cell.getAttribute('value')),
+      kind: tag === 'mxcell' ? '' : (el.getAttribute('flowKind') || ''),
+      src: tag === 'mxcell' ? '' : (el.getAttribute('srcId') || ''),
+      style: parseStyle(cell.getAttribute('style')), g: g };
+    cells[id] = rec; order.push(rec);
+  });
+  function abs(rec) {
+    var x = parseFloat(rec.g && rec.g.getAttribute('x')) || 0, y = parseFloat(rec.g && rec.g.getAttribute('y')) || 0;
+    var p = cells[rec.parent];
+    if (p && p.vertex) { var a = abs(p); x += a[0]; y += a[1]; }
+    return [x, y];
+  }
+  var out = { name: name, cells: [], edges: [] };
+  order.forEach(function (r) {
+    var st = r.style;
+    if (r.vertex && r.g) {
+      var a = abs(r), w = parseFloat(r.g.getAttribute('width')) || 0, h = parseFloat(r.g.getAttribute('height')) || 0;
+      if (!w || !h) return;
+      var shape = shapeOf(st);
+      var isText = shape === 'text';
+      var fill = isText ? 'none' : (col(st.fillColor) || '#FFFFFF');
+      var stroke = isText ? 'none' : (col(st.strokeColor) || '#000000');
+      var dash = st.dashed === '1';
+      var fs = (parseInt(st.fontStyle) || 0);
+      out.cells.push({ id: r.id, sig: shape + '|' + fill + '|' + (dash ? 'dash' : 'solid'), shape: shape, x: a[0], y: a[1], w: w, h: h,
+        kind: r.kind, src: r.src, text: plain(r.value), fill: fill, stroke: stroke, sw: parseFloat(st.strokeWidth) || 1, dash: dash,
+        rounded: st.rounded === '1' || shape === 'roundRect', fontSize: parseFloat(st.fontSize) || 12, fontColor: col(st.fontColor) || '#000000',
+        bold: !!(fs & 1), align: st.align || 'center', valign: st.verticalAlign || 'middle' });
+    } else if (r.edge) {
+      var pts = [].slice.call(r.g ? r.g.querySelectorAll('Array[as="points"] mxPoint') : []).map(function (p) { return [parseFloat(p.getAttribute('x')) || 0, parseFloat(p.getAttribute('y')) || 0]; });
+      function pt(as) { var p = r.g && r.g.querySelector('mxPoint[as="' + as + '"]'); return p ? [parseFloat(p.getAttribute('x')) || 0, parseFloat(p.getAttribute('y')) || 0] : null; }
+      var es = st.edgeStyle || '';
+      out.edges.push({ id: r.id, source: r.source, target: r.target, points: pts, sourcePoint: pt('sourcePoint'), targetPoint: pt('targetPoint'),
+        text: plain(r.value), color: col(st.strokeColor) || '#000000', sw: parseFloat(st.strokeWidth) || 1, dash: st.dashed === '1',
+        elbow: /orthogonal|elbow/i.test(es), endArrow: st.endArrow || 'classic', startArrow: st.startArrow || 'none' });
+    }
+  });
+  // 연결선 라벨이 별도 자식 셀(edgeLabel)인 경우: 부모 엣지 텍스트로 합치기
+  out.cells = out.cells.filter(function (c) {
+    var rec = cells[c.id];
+    if (rec.style.edgeLabel !== undefined || (rec.style._tokens.indexOf('edgeLabel') >= 0)) {
+      var pe = out.edges.filter(function (e) { return e.id === rec.parent; })[0];
+      if (pe && !pe.text) pe.text = c.text;
+      return false;
+    }
+    return true;
+  });
+  return out;
+}
+async function parseDrawio(text) {
+  var doc = new DOMParser().parseFromString(text, 'text/xml');
+  if (doc.querySelector('parsererror')) throw new Error('XML 형식이 아닙니다.');
+  var pages = [];
+  var ds = [].slice.call(doc.querySelectorAll('diagram'));
+  if (!ds.length && doc.documentElement.tagName === 'mxGraphModel') pages.push(parseModel(doc.documentElement, 'Page-1'));
+  for (var i = 0; i < ds.length; i++) {
+    var d = ds[i], name = d.getAttribute('name') || ('Page-' + (i + 1));
+    var model = d.querySelector('mxGraphModel');
+    if (!model) {
+      var raw = (d.textContent || '').trim();
+      if (!raw) continue;
+      var xml = await inflateRaw(raw);
+      model = new DOMParser().parseFromString(xml, 'text/xml').documentElement;
+    }
+    pages.push(parseModel(model, name));
+  }
+  return pages;
+}
+
+// ───── UI ─────
+function logLine(msg, level) {
+  var l = $('log'); l.style.display = 'block';
+  var d = document.createElement('div'); d.className = level || ''; d.textContent = msg; l.appendChild(d); l.scrollTop = l.scrollHeight;
+}
+var SHAPE_LABEL = { rect: '사각형', roundRect: '둥근 사각형', ellipse: '원/타원', rhombus: '마름모(분기)', triangle: '삼각형', hexagon: '육각형', parallelogram: '평행사변형', step: '프로세스(step)', text: '텍스트', swimlane: '스윔레인', cylinder: '원통(DB)', document: '문서', process: '프로세스' };
+function collectSigs() {
+  sigInfo = {};
+  pagesData.forEach(function (p) {
+    p.cells.forEach(function (c) {
+      var s = sigInfo[c.sig] || (sigInfo[c.sig] = { sig: c.sig, shape: c.shape, fill: c.fill, dash: c.dash, rounded: c.rounded, n: 0, sample: '' });
+      s.n++; if (!s.sample && c.text) s.sample = c.text.split('\n')[0].slice(0, 16);
+    });
+  });
+}
+function renderMap() {
+  var t = $('map'); t.innerHTML = '';
+  var list = Object.keys(sigInfo).map(function (k) { return sigInfo[k]; }).sort(function (a, b) { return b.n - a.n; });
+  if (!list.length) { t.innerHTML = '<tr><td class="hint">파일을 먼저 불러오세요.</td></tr>'; return; }
+  list.forEach(function (s) {
+    var m = mapping[s.sig];
+    var tr = document.createElement('tr');
+    var label = (SHAPE_LABEL[s.shape] || s.shape) + (s.dash ? ' · 점선' : '') + ' ×' + s.n;
+    var swatch = s.fill === 'none' ? 'transparent' : s.fill;
+    tr.innerHTML = '<td class="k"><span class="sw" style="background:' + swatch + '"></span>' + label + '<div class="hint">' + (s.sample ? '예: ' + s.sample.replace(/</g, '&lt;') : '') + '</div></td><td class="n' + (m ? ' set' : '') + '">' + (m ? m.name : '미지정 (기본 도형)') + '</td><td class="b"><button class="sm" data-a="assign">지정</button> <button class="sm" data-a="clear"' + (m ? '' : ' disabled') + '>해제</button></td>';
+    tr.querySelectorAll('button').forEach(function (b) { b.onclick = function () { parent.postMessage({ pluginMessage: { type: b.dataset.a, sig: s.sig } }, '*'); }; });
+    t.appendChild(tr);
+  });
+}
+function renderPages() {
+  var box = $('pages'); box.innerHTML = '';
+  pagesData.forEach(function (p, i) {
+    var l = document.createElement('label');
+    l.innerHTML = '<input type="checkbox" checked data-i="' + i + '"> ' + p.name.replace(/</g, '&lt;') + ' <span class="hint">(도형 ' + p.cells.length + ' · 연결선 ' + p.edges.length + ')</span>';
+    box.appendChild(l);
+  });
+  $('go').disabled = !pagesData.length;
+}
+$('file').onchange = function (e) {
+  var f = e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = async function () {
+    try {
+      pagesData = await parseDrawio(r.result);
+      if (!pagesData.length) logLine('다이어그램을 찾지 못했습니다.', 'warn');
+      else logLine(pagesData.length + '개 페이지를 읽었습니다.', 'ok');
+      collectSigs(); renderMap(); renderPages();
+    } catch (err) { logLine('분석 실패: ' + err.message, 'error'); }
+  };
+  r.readAsText(f, 'utf-8');
+};
+$('go').onclick = function () {
+  var picked = [].slice.call(document.querySelectorAll('#pages input:checked')).map(function (c) { return pagesData[+c.dataset.i]; });
+  if (!picked.length) { logLine('변환할 페이지를 선택하세요.', 'warn'); return; }
+  $('go').disabled = true;
+  parent.postMessage({ pluginMessage: { type: 'convert', pages: picked, options: {
+    useMapping: $('oUse').checked, resize: $('oResize').checked, connector: $('oConn').checked, bg: $('oBg').checked, oneLine: $('oOne').checked, auto: $('oAuto').checked, legend: $('oLegend').checked, scale: parseFloat($('oScale').value) || 1,
+    font: { family: $('fFam').value.trim() || 'Inter', regular: $('fReg').value.trim() || 'Regular', bold: $('fBold').value.trim() || 'Bold' } } } }, '*');
+};
+window.onmessage = function (e) {
+  var m = e.data && e.data.pluginMessage; if (!m) return;
+  if (m.type === 'mapping') { mapping = m.mapping || {}; renderMap(); }
+  else if (m.type === 'selection') $('sel').textContent = '현재 선택: ' + (m.name || '없음');
+  else if (m.type === 'log') logLine(m.msg, m.level);
+  else if (m.type === 'progress') logLine(m.text);
+  else if (m.type === 'done') {
+    $('go').disabled = !pagesData.length;
+    if (m.stats) logLine('완료 — 인스턴스 ' + m.stats.instances + ', 기본 도형 ' + m.stats.shapes + ', 연결선 ' + (m.stats.connectors + m.stats.lines) + (m.stats.scale ? ', 간격 배율 ×' + m.stats.scale : '') + (m.stats.failed ? ', 실패 ' + m.stats.failed : ''), 'ok');
+  }
+};
+parent.postMessage({ pluginMessage: { type: 'ready' } }, '*');
+</script>
+</body></html>

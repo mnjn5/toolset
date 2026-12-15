@@ -1,0 +1,10 @@
+{
+  "name": "HTML 업무흐름도 → Figma 컴포넌트 변환",
+  "id": "flow-importer-20261215",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] }
+}

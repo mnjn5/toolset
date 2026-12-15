@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "PC·모바일 검수",
+  "version": "1.0.0",
+  "description": "Chrome 분할 화면에서 PC와 모바일 페이지의 URL을 동기화하고 배율을 따로 조절합니다.",
+  "minimum_chrome_version": "145",
+  "permissions": ["tabs", "webNavigation", "debugger", "storage"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "PC·모바일 검수", "default_popup": "popup.html" }
+}

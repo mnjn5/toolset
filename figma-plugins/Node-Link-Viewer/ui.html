@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; font: 12px/1.5 Inter, "Pretendard", sans-serif; color: var(--figma-color-text); background: var(--figma-color-bg); }
+  h1 { font-size: 14px; margin: 0; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .switch { position: relative; display: inline-block; width: 34px; height: 20px; cursor: pointer; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--figma-color-bg-tertiary, #888); border-radius: 20px; transition: .15s; }
+  .slider:before { content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .15s; }
+  .switch input:checked + .slider { background: var(--figma-color-bg-brand, #0d99ff); }
+  .switch input:checked + .slider:before { transform: translateX(14px); }
+  .muted { color: var(--figma-color-text-secondary); }
+  .box { border: 1px solid var(--figma-color-border); border-radius: 6px; padding: 8px; margin-bottom: 10px; }
+  .preview { display: block; text-align: center; background: var(--figma-color-bg-secondary); border-radius: 4px; min-height: 120px; max-height: 340px; overflow: auto; }
+  .preview img { max-width: 100%; display: block; margin: 0 auto; cursor: pointer; }
+  .tname { margin: 0 0 6px; word-break: break-all; }
+  .meta { margin: 6px 0; word-break: break-all; }
+  .err { color: var(--figma-color-text-danger); }
+  button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg); color: var(--figma-color-text); cursor: pointer; }
+  button.primary { background: var(--figma-color-bg-brand); color: var(--figma-color-text-onbrand); border-color: transparent; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--figma-color-border); background: var(--figma-color-bg); color: var(--figma-color-text); }
+  code { background: var(--figma-color-bg-secondary); padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>연결 화면 미리보기</h1>
+    <label class="switch" title="켜야 미리보기가 표시돼요">
+      <input type="checkbox" id="toggle">
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="box">
+    <div id="status" class="muted">컴포넌트나 인스턴스를 선택해 주세요.</div>
+    <div id="previewWrap" style="display:none">
+      <div class="tname"><b id="tName"></b><br><span class="muted" id="tMeta"></span></div>
+      <div class="preview"><img id="img" title="클릭하면 해당 화면으로 이동"></div>
+      <div style="height:6px"></div>
+      <div class="row">
+        <button class="primary" id="goBtn">해당 화면으로 이동</button>
+        <button id="refreshBtn">새로고침</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div style="margin-bottom:4px"><b>선택한 노드의 ID</b> <span class="muted">(연결할 화면을 선택 후 복사)</span></div>
+    <div class="row">
+      <input type="text" id="selId" readonly placeholder="노드를 선택하세요">
+      <button id="copyBtn">복사</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div style="margin-bottom:4px"><b>선택한 노드에 연결 직접 지정</b></div>
+    <div class="muted" style="margin-bottom:6px">프로퍼티를 쓸 수 없는 노드용. 값은 플러그인 데이터로 저장돼요.</div>
+    <div class="row">
+      <input type="text" id="linkInput" placeholder="예: 123:456 또는 Figma URL">
+      <button id="saveBtn">저장</button>
+      <button id="clearBtn">해제</button>
+    </div>
+  </div>
+
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var currentTarget = null;
+  var lastUrl = null;
+
+  function showStatus(text, isErr) {
+    $('previewWrap').style.display = 'none';
+    var s = $('status');
+    s.style.display = '';
+    s.className = isErr ? 'err' : 'muted';
+    s.textContent = text;
+    currentTarget = null;
+  }
+
+  window.onmessage = function (e) {
+    var m = e.data.pluginMessage;
+    if (!m) return;
+    if (m.type === 'empty') {
+      $('selId').value = '';
+      showStatus('컴포넌트나 인스턴스를 선택해 주세요.');
+    } else if (m.type === 'state') {
+      $('toggle').checked = m.enabled;
+    } else if (m.type === 'disabled') {
+      showStatus('미리보기가 꺼져 있어요. 오른쪽 위 토글을 켜세요.');
+    } else if (m.type === 'selection') {
+      $('selId').value = m.id;
+    } else if (m.type === 'nolink') {
+      showStatus('"' + m.name + '"에 node-link 값이 없어요.');
+    } else if (m.type === 'error') {
+      showStatus(m.message + (m.raw ? '\n(값: ' + m.raw + ')' : ''), true);
+      if (m.targetId) currentTarget = m.targetId;
+    } else if (m.type === 'preview') {
+      if (!$('toggle').checked) return; // 토글이 꺼져 있으면 무시
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(new Blob([m.bytes], { type: 'image/png' }));
+      $('img').src = lastUrl;
+      document.querySelector('.preview').scrollTop = 0;
+      $('tName').textContent = m.name;
+      $('tMeta').textContent = '페이지: ' + m.pageName + ' · ID: ' + m.targetId;
+      $('status').style.display = 'none';
+      $('previewWrap').style.display = '';
+      currentTarget = m.targetId;
+    }
+  };
+
+  function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+  function go() { if (currentTarget) post({ type: 'goto', id: currentTarget }); }
+
+  post({ type: 'ready' });
+  $('toggle').onchange = function () {
+    if (!this.checked) showStatus('미리보기가 꺼져 있어요. 오른쪽 위 토글을 켜세요.');
+    post({ type: 'toggle', value: this.checked });
+  };
+  $('img').onclick = go;
+  $('goBtn').onclick = go;
+  $('refreshBtn').onclick = function () { post({ type: 'refresh' }); };
+  $('saveBtn').onclick = function () { post({ type: 'set-link', value: $('linkInput').value.trim() }); };
+  $('clearBtn').onclick = function () { $('linkInput').value = ''; post({ type: 'set-link', value: '' }); };
+  $('copyBtn').onclick = function () {
+    var inp = $('selId');
+    if (!inp.value) return;
+    inp.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) {}
+    post({ type: 'notify', message: ok ? '노드 ID를 복사했어요: ' + inp.value : '복사하지 못했어요. 직접 복사해 주세요.' });
+  };
+</script>
+</body>
+</html>

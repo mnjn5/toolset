@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab idMso="TabHome">
+        <group id="grpNoteAlignerHome" label="메모 도형 관리">
+          <button id="btnAlignSelectedNotes"
+                  label="메모 정렬"
+                  size="large"
+                  screentip="선택한 도형을 슬라이드 오른쪽 바깥에 정렬"
+                  supertip="선택한 도형을 슬라이드 오른쪽 바깥에서 위쪽 경계부터 간격 없이 쌓습니다."
+                  onAction="OnAlignSelectedNotes" />
+          <button id="btnFormatSelectedNotes"
+                  label="메모 서식 정리"
+                  size="large"
+                  screentip="선택한 메모의 글자 크기와 너비 조정"
+                  supertip="텍스트가 있는 선택 도형의 글자를 12pt로, 너비를 5cm로 맞춥니다."
+                  onAction="OnFormatSelectedNotes" />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

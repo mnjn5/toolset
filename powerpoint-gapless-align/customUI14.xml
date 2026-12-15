@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab idMso="TabHome">
+        <group id="GaplessAlignGroup" label="간격 없이 맞춤">
+          <button id="GaplessAlignVertical" label="세로로 붙이기" imageMso="ObjectsAlignLeft" onAction="AlignGaplessVertical" screentip="선택한 개체를 세로로 붙입니다"/>
+          <button id="GaplessAlignHorizontal" label="가로로 붙이기" imageMso="ObjectsAlignTop" onAction="AlignGaplessHorizontal" screentip="선택한 개체를 가로로 붙입니다"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

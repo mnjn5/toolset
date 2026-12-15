@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Slide Jumper - 구글 슬라이드 번호 이동",
+  "version": "1.2.0",
+  "description": "구글 슬라이드 편집 화면에서 번호를 입력하면 해당 슬라이드로 바로 이동합니다.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "슬라이드 번호로 이동",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["scripting"],
+  "host_permissions": ["https://docs.google.com/presentation/*"],
+  "commands": {
+    "open-jump": {
+      "suggested_key": {
+        "default": "Alt+G",
+        "mac": "Alt+G"
+      },
+      "description": "슬라이드 번호 입력창 열기"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://docs.google.com/presentation/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

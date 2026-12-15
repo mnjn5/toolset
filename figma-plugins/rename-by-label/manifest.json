@@ -1,0 +1,13 @@
+{
+  "name": "Rename by Label",
+  "id": "rename-by-label-20261215",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] },
+  "menu": [
+    { "name": "레이블 적용", "command": "apply" },
+    { "name": "레이블 제거", "command": "remove" }
+  ]
+}

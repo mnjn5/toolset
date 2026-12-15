@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이미지 기울이기 · 작업 도구함</title>
+  <style>
+    :root { font: 16px system-ui, "Malgun Gothic", sans-serif; color: #172033; background: #f6f8fc; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1100px; margin: auto; padding: 32px 20px; }
+    a { color: #285bd6; }
+    h1 { margin: 24px 0 8px; letter-spacing: -.05em; }
+    p { color: #56667d; }
+    .workspace { display: grid; grid-template-columns: 285px minmax(0, 1fr); gap: 16px; margin-top: 24px; }
+    .controls, .preview { min-width: 0; padding: 20px; border: 1px solid #dfe6f2; border-radius: 16px; background: white; }
+    .upload { display: block; padding: 16px; border: 1px dashed #91a7d3; border-radius: 10px; background: #f6f8ff; font-weight: 650; }
+    .upload.active { background: #e4edff; }
+    input[type=file] { width: 100%; margin-top: 10px; font: inherit; font-size: .85rem; }
+    fieldset { min-width: 0; margin: 22px 0 0; padding: 0; border: 0; }
+    .angle { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
+    output { color: #285bd6; font-variant-numeric: tabular-nums; }
+    input[type=range] { display: block; width: 100%; margin: 8px 0 20px; accent-color: #285bd6; }
+    #temperature { margin-bottom: 4px; }
+    .range-labels { display: flex; justify-content: space-between; margin-bottom: 18px; color: #56667d; font-size: .8rem; }
+    #white-balance { width: 100%; margin-bottom: 16px; }
+    #preview.picking { cursor: crosshair; }
+    select, input[type=number] { display: block; width: 100%; margin: 6px 0 16px; padding: 8px; border: 1px solid #ccd8ea; border-radius: 8px; font: inherit; }
+    #point-guide { font-size: .9rem; line-height: 1.5; }
+    #corners { height: auto; max-height: none; cursor: crosshair; touch-action: manipulation; }
+    #corner-stage { flex: none; min-height: 0; }
+    .actions { display: flex; gap: 8px; }
+    button { padding: 9px 11px; border: 1px solid #ccd8ea; border-radius: 8px; background: white; color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+    #save { flex: 1; border-color: #285bd6; background: #285bd6; color: white; }
+    button:disabled { opacity: .5; cursor: default; }
+    .preview { display: flex; flex-direction: column; gap: 12px; }
+    .stage { display: grid; flex: 1; min-height: 320px; place-items: center; overflow: hidden; border-radius: 10px; background: conic-gradient(#e9edf5 25%, white 0 50%, #e9edf5 0 75%, white 0) 0 0 / 20px 20px; }
+    canvas { display: block; max-width: 100%; height: auto; }
+    [hidden] { display: none; }
+    #placeholder { margin: 16px; padding: 8px 12px; border-radius: 8px; background: white; text-align: center; }
+    #status { min-height: 1.4em; margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+    @media (max-width: 660px) { .workspace { grid-template-columns: 1fr; } .stage { min-height: 220px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="../../index.html">← 작업 도구함</a>
+    <h1>이미지 기울이기</h1>
+    <p>이미지를 기울이거나 문서 모서리 4개를 지정해 직사각형으로 펴세요. 이미지 처리는 브라우저 안에서 이루어집니다.</p>
+    <div class="workspace">
+      <section class="controls" aria-label="이미지 설정">
+        <label class="upload" id="drop-zone">
+          이미지 선택 또는 끌어놓기
+          <input id="file" type="file" accept="image/*">
+        </label>
+        <fieldset id="controls" disabled>
+          <label for="mode">작업 모드</label>
+          <select id="mode">
+            <option value="skew">이미지 기울이기</option>
+            <option value="document">문서 펴기</option>
+          </select>
+          <div id="angles">
+          <div class="angle"><label for="horizontal">가로 기울기</label><output id="horizontal-value" for="horizontal">0°</output></div>
+          <input id="horizontal" type="range" min="-40" max="40" value="0" step="1">
+          <div class="angle"><label for="vertical">세로 기울기</label><output id="vertical-value" for="vertical">0°</output></div>
+          <input id="vertical" type="range" min="-40" max="40" value="0" step="1">
+          </div>
+          <div id="point-guide" hidden>
+            <p>원본에서 왼쪽 위 → 오른쪽 위 → 오른쪽 아래 → 왼쪽 아래 순으로 선택하세요.</p>
+            <button id="undo" type="button" disabled>마지막 점 취소</button>
+            <p id="point-count" aria-live="polite"></p>
+          </div>
+          <div class="angle"><label for="temperature">색온도</label><output id="temperature-value" for="temperature">0</output></div>
+          <input id="temperature" type="range" min="-100" max="100" value="0" step="1">
+          <div class="range-labels" aria-hidden="true"><span>차갑게</span><span>따뜻하게</span></div>
+          <button id="white-balance" type="button" aria-pressed="false" disabled>흰색 기준점 선택</button>
+          <label for="output-width">저장 가로폭 (px)</label>
+          <input id="output-width" type="number" min="1" step="1" placeholder="자동">
+          <div class="actions">
+            <button id="reset" type="button">각도 초기화</button>
+            <button id="save" type="button">PNG 저장</button>
+          </div>
+        </fieldset>
+      </section>
+      <section class="preview" aria-label="미리보기">
+        <div class="stage" id="corner-stage" hidden>
+          <canvas id="corners" aria-label="원본 이미지에서 문서 모서리 선택"></canvas>
+        </div>
+        <div class="stage">
+          <p id="placeholder">이미지를 열면 여기에 표시됩니다.</p>
+          <canvas id="preview" role="img" aria-label="결과 이미지 미리보기" hidden></canvas>
+        </div>
+        <p id="status" role="status"></p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const get = id => document.getElementById(id);
+    const fileInput = get("file");
+    const dropZone = get("drop-zone");
+    const controls = get("controls");
+    const horizontal = get("horizontal");
+    const vertical = get("vertical");
+    const canvas = get("preview");
+    const status = get("status");
+    const save = get("save");
+    const mode = get("mode");
+    const outputWidth = get("output-width");
+    const temperature = get("temperature");
+    const whiteBalance = get("white-balance");
+    const corners = get("corners");
+    const points = [];
+    let sample;
+    let source;
+    let filename;
+    let loadVersion = 0;
+    let saving = false;
+    let pickingWhite = false;
+
+    function geometry() {
+      const x = Math.tan(Number(horizontal.value) * Math.PI / 180);
+      const y = Math.tan(Number(vertical.value) * Math.PI / 180);
+      const width = source.naturalWidth;
+      const height = source.naturalHeight;
+      return {
+        x, y,
+        left: Math.min(0, x * height),
+        top: Math.min(0, y * width),
+        width: Math.ceil(width + Math.abs(x * height)),
+        height: Math.ceil(height + Math.abs(y * width))
+      };
+    }
+
+    function draw(target, bounds, width, height) {
+      target.width = width;
+      target.height = height;
+      const context = target.getContext("2d");
+      const sx = width / bounds.width;
+      const sy = height / bounds.height;
+      context.imageSmoothingQuality = "high";
+      context.setTransform(sx, bounds.y * sy, bounds.x * sx, sy,
+        -bounds.left * sx, -bounds.top * sy);
+      context.drawImage(source, 0, 0);
+    }
+
+    function applyTemperature(target, value) {
+      if (value === 0) return;
+      const context = target.getContext("2d");
+      const pixels = context.getImageData(0, 0, target.width, target.height);
+      const redGain = 1 + value / 400;
+      const blueGain = 1 - value / 320;
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        pixels.data[i] *= redGain;
+        pixels.data[i + 2] *= blueGain;
+      }
+      context.putImageData(pixels, 0, 0);
+    }
+
+    function documentBounds() {
+      if (points.length !== 4) return null;
+      const [a, b, c, d] = points;
+      const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      const clockwise = points.every((p, i) => {
+        const q = points[(i + 1) % 4];
+        const r = points[(i + 2) % 4];
+        return (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x) > 0;
+      });
+      if (!clockwise) return null;
+      const width = (distance(a, b) + distance(d, c)) / 2;
+      const height = (distance(a, d) + distance(b, c)) / 2;
+      return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+    }
+
+    function projectiveMap() {
+      // Map the unit square to the four source corners using a homography.
+      const [a, b, c, d] = points;
+      const bx = b.x - c.x, dx = d.x - c.x;
+      const by = b.y - c.y, dy = d.y - c.y;
+      const sx = a.x - b.x + c.x - d.x;
+      const sy = a.y - b.y + c.y - d.y;
+      const determinant = bx * dy - dx * by;
+      const g = (sx * dy - dx * sy) / determinant;
+      const h = (bx * sy - sx * by) / determinant;
+      return {
+        a, g, h,
+        ux: b.x * (1 + g) - a.x, vx: d.x * (1 + h) - a.x,
+        uy: b.y * (1 + g) - a.y, vy: d.y * (1 + h) - a.y
+      };
+    }
+
+    function sourcePixels(width, height) {
+      const buffer = document.createElement("canvas");
+      buffer.width = width;
+      buffer.height = height;
+      const context = buffer.getContext("2d", { willReadFrequently: true });
+      context.drawImage(source, 0, 0, width, height);
+      const pixels = context.getImageData(0, 0, width, height);
+      buffer.width = 0;
+      return pixels;
+    }
+
+    function drawDocument(target, width, height, pixels) {
+      target.width = width;
+      target.height = height;
+      const context = target.getContext("2d");
+      const result = context.createImageData(width, height);
+      const { a, g, h, ux, vx, uy, vy } = projectiveMap();
+      const sx = pixels.width / source.naturalWidth;
+      const sy = pixels.height / source.naturalHeight;
+      const stride = pixels.width * 4;
+      for (let row = 0; row < height; row++) {
+        const v = (row + .5) / height;
+        for (let col = 0; col < width; col++) {
+          const u = (col + .5) / width;
+          const w = 1 + g * u + h * v;
+          const x = Math.max(0, Math.min(pixels.width - 1, sx * (a.x + ux * u + vx * v) / w - .5));
+          const y = Math.max(0, Math.min(pixels.height - 1, sy * (a.y + uy * u + vy * v) / w - .5));
+          const left = Math.floor(x), top = Math.floor(y);
+          const rightOffset = left < pixels.width - 1 ? 4 : 0;
+          const bottomOffset = top < pixels.height - 1 ? stride : 0;
+          const origin = top * stride + left * 4;
+          const fx = x - left, fy = y - top;
+          const index = (row * width + col) * 4;
+          for (let channel = 0; channel < 4; channel++) {
+            const offset = origin + channel;
+            const upper = pixels.data[offset] * (1 - fx) + pixels.data[offset + rightOffset] * fx;
+            const lower = pixels.data[offset + bottomOffset] * (1 - fx) + pixels.data[offset + bottomOffset + rightOffset] * fx;
+            result.data[index + channel] = upper * (1 - fy) + lower * fy;
+          }
+        }
+      }
+      context.putImageData(result, 0, 0);
+    }
+
+    function showCorners() {
+      const scale = Math.min(1, 1000 / Math.max(source.naturalWidth, source.naturalHeight));
+      corners.width = Math.max(1, Math.round(source.naturalWidth * scale));
+      corners.height = Math.max(1, Math.round(source.naturalHeight * scale));
+      corners.style.width = `min(100%, ${55 * corners.width / corners.height}vh)`;
+      const context = corners.getContext("2d");
+      context.drawImage(source, 0, 0, corners.width, corners.height);
+      if (!points.length) return;
+      const markers = points.map(p => ({
+        x: p.x * corners.width / source.naturalWidth,
+        y: p.y * corners.height / source.naturalHeight
+      }));
+      const radius = Math.max(4, corners.width / 65);
+      context.beginPath();
+      markers.forEach(({ x, y }, i) => i ? context.lineTo(x, y) : context.moveTo(x, y));
+      if (points.length === 4) context.closePath();
+      context.lineWidth = Math.max(2, radius / 4);
+      context.strokeStyle = "#285bd6";
+      context.stroke();
+      markers.forEach(({ x, y }, i) => {
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fillStyle = "#285bd6";
+        context.fill();
+        context.fillStyle = "white";
+        context.font = `bold ${radius * 1.5}px sans-serif`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(i + 1, x, y);
+      });
+    }
+
+    function dimensions(bounds) {
+      const width = outputWidth.value === "" ? bounds.width : Number(outputWidth.value);
+      const height = Math.max(1, Math.round(bounds.height * width / bounds.width));
+      return { width, height };
+    }
+
+    function setWhitePicking(active) {
+      pickingWhite = active;
+      whiteBalance.setAttribute("aria-pressed", String(active));
+      whiteBalance.textContent = active ? "흰색 기준점 선택 취소" : "흰색 기준점 선택";
+      canvas.classList.toggle("picking", active);
+    }
+
+    function refresh(applyColor = true) {
+      get("horizontal-value").value = horizontal.value + "°";
+      get("vertical-value").value = vertical.value + "°";
+      const warmth = Number(temperature.value);
+      get("temperature-value").value = warmth > 0 ? `+${warmth}` : String(warmth);
+      const documentMode = mode.value === "document";
+      get("angles").hidden = documentMode;
+      get("point-guide").hidden = !documentMode;
+      get("corner-stage").hidden = !documentMode;
+      get("reset").textContent = documentMode ? "점 초기화" : "각도 초기화";
+      get("undo").disabled = points.length === 0;
+      get("point-count").textContent = `${points.length} / 4점 선택`;
+      if (documentMode) showCorners();
+      const bounds = documentMode ? documentBounds() : geometry();
+      const validWidth = outputWidth.validity.valid &&
+        (outputWidth.value === "" || Number.isSafeInteger(Number(outputWidth.value)));
+      canvas.hidden = !bounds;
+      whiteBalance.disabled = !bounds || !validWidth;
+      if (whiteBalance.disabled) setWhitePicking(false);
+      get("placeholder").hidden = Boolean(bounds);
+      get("placeholder").textContent = "모서리 4개를 선택하면 펴진 이미지가 표시됩니다.";
+      save.disabled = !bounds || !validWidth || saving;
+      if (!bounds || !validWidth) {
+        status.textContent = !validWidth ? "저장 가로폭을 1 이상의 정수로 입력하세요."
+          : points.length === 4 ? "모서리 순서와 위치를 확인하세요." : "";
+        return;
+      }
+      const size = dimensions(bounds);
+      const scale = Math.min(1, 1000 / Math.max(size.width, size.height));
+      const width = Math.max(1, Math.round(size.width * scale));
+      const height = Math.max(1, Math.round(size.height * scale));
+      canvas.style.width = `min(${width}px, ${60 * width / height}vh, ${540 * width / height}px)`;
+      if (documentMode) {
+        sample ??= sourcePixels(corners.width, corners.height);
+        drawDocument(canvas, width, height, sample);
+      } else {
+        draw(canvas, bounds, width, height);
+      }
+      if (applyColor) applyTemperature(canvas, warmth);
+      status.textContent = pickingWhite ? "결과 미리보기에서 흰색이어야 할 부분을 클릭하세요."
+        : `저장 크기 ${size.width.toLocaleString()} × ${size.height.toLocaleString()} px`;
+    }
+
+    function resetAngles() {
+      horizontal.value = 0;
+      vertical.value = 0;
+      refresh();
+    }
+
+    async function openImage(file) {
+      if (!file) return;
+      const version = ++loadVersion;
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      controls.disabled = true;
+      setWhitePicking(false);
+      status.textContent = "이미지를 여는 중…";
+      try {
+        image.src = url;
+        await image.decode();
+        if (version !== loadVersion) return;
+        source = image;
+        points.length = 0;
+        sample = null;
+        temperature.value = 0;
+        filename = file.name.replace(/\.[^.]+$/, "") || "image";
+        get("placeholder").hidden = true;
+        canvas.hidden = false;
+        resetAngles();
+      } catch {
+        if (version === loadVersion) status.textContent = "이미지를 열 수 없습니다. PNG, JPEG, WebP 등 브라우저가 지원하는 이미지 파일을 선택하세요.";
+      } finally {
+        URL.revokeObjectURL(url);
+        if (version === loadVersion) controls.disabled = !source;
+      }
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      openImage(file);
+    });
+    dropZone.addEventListener("dragover", event => {
+      event.preventDefault();
+      dropZone.classList.add("active");
+    });
+    dropZone.addEventListener("dragleave", event => {
+      if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove("active");
+    });
+    dropZone.addEventListener("drop", event => {
+      event.preventDefault();
+      dropZone.classList.remove("active");
+      openImage(event.dataTransfer.files[0]);
+    });
+    horizontal.addEventListener("input", () => refresh());
+    vertical.addEventListener("input", () => refresh());
+    mode.addEventListener("change", () => {
+      setWhitePicking(false);
+      refresh();
+    });
+    outputWidth.addEventListener("input", () => refresh());
+    temperature.addEventListener("input", () => refresh());
+    whiteBalance.addEventListener("click", () => {
+      setWhitePicking(!pickingWhite);
+      refresh();
+    });
+    canvas.addEventListener("click", event => {
+      if (!pickingWhite || controls.disabled) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((event.clientX - rect.left) * canvas.width / rect.width);
+      const y = Math.floor((event.clientY - rect.top) * canvas.height / rect.height);
+      refresh(false);
+      const left = Math.max(0, x - 2), top = Math.max(0, y - 2);
+      const width = Math.min(canvas.width, x + 3) - left;
+      const height = Math.min(canvas.height, y + 3) - top;
+      const { data } = canvas.getContext("2d").getImageData(left, top, width, height);
+      let red = 0, blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 240) continue;
+        red += data[i];
+        blue += data[i + 2];
+      }
+      if (red + blue === 0) {
+        refresh();
+        status.textContent = "미리보기에서 흰색이나 밝은 회색 영역을 다시 선택하세요.";
+        return;
+      }
+      // Solve for the slider value that makes the sampled red and blue equal.
+      const value = (blue - red) / (red / 400 + blue / 320);
+      temperature.value = Math.max(-100, Math.min(100, Math.round(value)));
+      setWhitePicking(false);
+      refresh();
+    });
+    corners.addEventListener("click", event => {
+      if (controls.disabled || points.length === 4) return;
+      const rect = corners.getBoundingClientRect();
+      points.push({
+        x: (event.clientX - rect.left) / rect.width * source.naturalWidth,
+        y: (event.clientY - rect.top) / rect.height * source.naturalHeight
+      });
+      refresh();
+    });
+    get("undo").addEventListener("click", () => {
+      points.pop();
+      refresh();
+    });
+    get("reset").addEventListener("click", () => {
+      if (mode.value === "document") {
+        points.length = 0;
+        refresh();
+      } else {
+        resetAngles();
+      }
+    });
+    save.addEventListener("click", async () => {
+      const documentMode = mode.value === "document";
+      const downloadName = filename + (documentMode ? "-document.png" : "-skew.png");
+      const version = loadVersion;
+      const result = document.createElement("canvas");
+      saving = true;
+      save.disabled = true;
+      try {
+        const bounds = documentMode ? documentBounds() : geometry();
+        const { width, height } = dimensions(bounds);
+        if (width * height > 32_000_000 || width > 32767 || height > 32767) {
+          throw new RangeError("Output canvas is too large");
+        }
+        if (documentMode) {
+          drawDocument(result, width, height, sourcePixels(source.naturalWidth, source.naturalHeight));
+        } else {
+          draw(result, bounds, width, height);
+        }
+        applyTemperature(result, Number(temperature.value));
+        const blob = await new Promise(resolve => result.toBlob(resolve, "image/png"));
+        if (!blob) throw new Error("PNG encoding failed");
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = downloadName;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      } catch {
+        if (version === loadVersion) status.textContent = "PNG를 저장할 수 없습니다. 저장 가로폭을 줄여 다시 시도하세요.";
+      } finally {
+        result.width = 0;
+        result.height = 0;
+        saving = false;
+        save.disabled = canvas.hidden || !outputWidth.validity.valid ||
+          (outputWidth.value !== "" && !Number.isSafeInteger(Number(outputWidth.value)));
+      }
+    });
+  </script>
+</body>
+</html>

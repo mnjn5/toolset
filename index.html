@@ -25,6 +25,13 @@
     .open { margin-top: auto; padding-top: 20px; color: #285bd6; font-size: 14px; font-weight: 800; }
     footer { padding: 26px 0 38px; color: #8a96a8; font-size: 13px; }
     @media (max-width: 600px) { .container { width: min(100% - 32px, 1120px); } main { padding-top: 58px; } .intro { font-size: 16px; } }
+    .plugin { margin-top: 42px; }
+    .plugin .tool-card { min-height: auto; }
+    .plugin h2 { margin-top: 0; }
+    .plugin details { margin-top: 16px; font-size: 14px; line-height: 1.8; }
+    .plugin summary { cursor: pointer; font-weight: 700; }
+    .plugin ol { padding-left: 22px; margin-bottom: 0; }
+    .plugin .open { align-self: flex-start; }
   </style>
 </head>
 <body>
@@ -34,7 +41,7 @@
   <main class="container">
     <p class="eyebrow">Work utilities</p>
     <h1>반복 작업을<br>조금 더 빠르게.</h1>
-    <p class="intro">업무 중 필요한 작은 변환 도구를 모아 둡니다. 모든 처리는 브라우저 안에서 이루어지며, 입력한 내용은 서버로 전송되지 않습니다.</p>
+    <p class="intro">브라우저에서 바로 쓰는 웹 도구와 Figma에 설치해 쓰는 플러그인을 모았습니다.</p>
     <section class="tool-grid" aria-label="사용 가능한 도구">
       <a class="tool-card" href="./tools/universal-connect/camera/">
         <span class="icon" aria-hidden="true">▣</span>
@@ -48,6 +55,73 @@
         <p>표에서 복사한 화면설계서 텍스트를 PowerPoint에 붙여넣기 좋은 형식으로 정리합니다.</p>
         <span class="open">도구 열기 →</span>
       </a>
+      <a class="tool-card" href="./tools/image-skew/index.html">
+        <span class="icon" aria-hidden="true">▱</span>
+        <h2>이미지 기울이기</h2>
+        <p>이미지를 가로·세로로 기울이고 투명 배경 PNG로 저장합니다.</p>
+        <span class="open">도구 열기 →</span>
+      </a>
+    </section>
+    <section class="plugin" aria-labelledby="figma">
+      <p class="eyebrow" id="figma">Figma 플러그인</p>
+      <article class="tool-card">
+        <h2>연결 화면 미리보기 · Node Link Preview</h2>
+        <p>컴포넌트나 인스턴스를 선택하면 같은 파일의 다른 페이지에 있는 연결 화면도 미리 볼 수 있습니다. 미리보기를 클릭하면 해당 화면으로 이동합니다.</p>
+        <a class="open" href="./figma-plugins/dist/Node-Link-Viewer.zip" download>플러그인 다운로드 (ZIP) ↓</a>
+        <details>
+          <summary>설치 및 사용 방법</summary>
+          <ol>
+            <li>ZIP 압축을 풀고 Figma 데스크톱 앱에서 디자인 파일을 엽니다.</li>
+            <li>Plugins → Development → Import plugin from manifest…에서 압축을 푼 폴더의 <code>manifest.json</code>을 선택합니다.</li>
+            <li>Plugins → Development → Node Link Preview를 실행하고 미리보기 스위치를 켭니다.</li>
+            <li>연결할 대상 화면을 선택하고 노드 ID를 복사합니다. 출발점이 될 레이어를 선택한 뒤 ‘선택한 노드에 연결 직접 지정’에 붙여넣고 저장합니다.</li>
+            <li>인스턴스의 <code>node-link</code> 속성에 대상 노드 ID나 같은 파일의 Figma URL을 입력해도 됩니다. 직접 저장한 연결은 ‘해제’로 지울 수 있습니다.</li>
+          </ol>
+        </details>
+      </article>
+      <article class="tool-card">
+        <h2>인스턴스 이름에 레이블 추가 · Rename by Label</h2>
+        <p>선택 영역의 인스턴스 이름 뒤에 Label 값을 붙입니다. 다시 적용하면 Button (로그인)처럼 붙인 레이블만 갱신합니다.</p>
+        <a class="open" href="./figma-plugins/dist/rename-by-label.zip" download>플러그인 다운로드 (ZIP) ↓</a>
+        <details>
+          <summary>설치 및 사용 방법</summary>
+          <ol>
+            <li>ZIP 압축을 풀고 Figma 데스크톱 앱에서 Plugins → Development → Import plugin from manifest…로 manifest.json을 가져옵니다.</li>
+            <li>인스턴스나 프레임을 선택하고 Plugins → Development → Rename by Label에서 ‘레이블 적용’ 또는 ‘레이블 제거’를 실행합니다. 중첩 인스턴스도 포함됩니다.</li>
+            <li>Label 텍스트 속성이 없으면 Label 레이어 또는 유일한 표시 텍스트를 사용합니다. 빈 값은 건너뜁니다.</li>
+          </ol>
+        </details>
+      </article>
+      <article class="tool-card">
+        <h2>업무흐름도 → Figma 변환 · Flow Importer</h2>
+        <p>프로세스 플로우 HTML의 SVG 도식과 Description을 읽어, 단계 화면·분기·서브화면 등 요소 종류별로 지정한 Figma 컴포넌트 인스턴스로 옮깁니다.</p>
+        <a class="open" href="./figma-plugins/dist/flow-importer.zip" download>플러그인 다운로드 (ZIP) ↓</a>
+        <details>
+          <summary>설치 및 사용 방법</summary>
+          <ol>
+            <li>ZIP 압축을 풀고 Figma 데스크톱 앱에서 디자인 파일을 엽니다.</li>
+            <li>Plugins → Development → Import plugin from manifest…에서 압축을 푼 폴더의 <code>manifest.json</code>을 선택합니다.</li>
+            <li>플러그인을 실행하고 프로세스 플로우 HTML 파일을 선택한 뒤, 변환할 플로우를 체크합니다.</li>
+            <li>캔버스에서 쓸 컴포넌트를 선택하고 해당 종류 행의 [지정]을 누릅니다. 지정은 저장되어 다음에도 유지됩니다.</li>
+            <li>옵션을 확인하고 [Figma로 변환]을 누릅니다. 지정하지 않은 종류는 원본 색·선 스타일의 기본 도형으로 그려집니다.</li>
+          </ol>
+        </details>
+      </article>
+      <article class="tool-card">
+        <h2>draw.io → Figma 변환 · Draw.io Importer</h2>
+        <p>.drawio 파일의 도형과 연결선을 읽어, 도형 종류별로 지정한 Figma 컴포넌트 인스턴스와 커넥터로 옮깁니다. 여러 페이지는 페이지마다 프레임 1개로 만듭니다.</p>
+        <a class="open" href="./figma-plugins/dist/drawio-importer.zip" download>플러그인 다운로드 (ZIP) ↓</a>
+        <details>
+          <summary>설치 및 사용 방법</summary>
+          <ol>
+            <li>ZIP 압축을 풀고 Figma 데스크톱 앱에서 디자인 파일을 엽니다.</li>
+            <li>Plugins → Development → Import plugin from manifest…에서 압축을 푼 폴더의 <code>manifest.json</code>을 선택합니다.</li>
+            <li>플러그인을 실행하고 <code>.drawio</code> 파일을 선택합니다.</li>
+            <li>목록에 나온 도형 종류(모양·채우기색·점선별)마다 캔버스에서 쓸 컴포넌트를 선택하고 [지정]을 누릅니다. 지정은 저장됩니다.</li>
+            <li>[Figma로 변환]을 누릅니다. 지정하지 않은 도형은 원본 색·선·모양으로 그려집니다.</li>
+          </ol>
+        </details>
+      </article>
     </section>
   </main>
   <footer class="container">© 2026 작업 도구함</footer>

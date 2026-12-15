@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:12px;font:12px/1.5 Inter,'Malgun Gothic',sans-serif;color:var(--figma-color-text,#222);background:var(--figma-color-bg,#fff)}
+  h2{font-size:12px;margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--figma-color-border,#ddd)}
+  h2:first-of-type{border:0;margin-top:0;padding-top:0}
+  .hint{color:var(--figma-color-text-secondary,#777);font-size:11px;margin:2px 0 6px}
+  button{font:inherit;padding:4px 9px;border:1px solid var(--figma-color-border,#bbb);background:var(--figma-color-bg-secondary,#f5f5f5);color:inherit;border-radius:4px;cursor:pointer}
+  button.primary{background:#0d99ff;border-color:#0d99ff;color:#fff;font-weight:700;width:100%;padding:8px;margin-top:8px}
+  button:disabled{opacity:.45;cursor:default}
+  button.sm{padding:2px 7px;font-size:11px}
+  table{width:100%;border-collapse:collapse}
+  td{padding:4px 2px;border-bottom:1px solid var(--figma-color-border,#eee);vertical-align:middle}
+  td.k{width:118px}
+  td.n{color:var(--figma-color-text-secondary,#777);word-break:break-all}
+  td.n.set{color:#14ae5c;font-weight:700}
+  td.b{white-space:nowrap;text-align:right;width:92px}
+  .sw{display:inline-block;width:14px;height:11px;vertical-align:-1px;margin-right:5px;border:1px solid #7f7f7f}
+  label{display:block;margin:3px 0}
+  input[type=text]{width:100%;padding:3px 5px;border:1px solid var(--figma-color-border,#bbb);border-radius:3px;background:transparent;color:inherit;font:inherit}
+  .row{display:flex;gap:6px}
+  .row>*{flex:1}
+  #sel{margin:4px 0 8px;padding:5px 7px;border-radius:4px;background:var(--figma-color-bg-secondary,#f1f1f1);font-size:11px}
+  #log{margin-top:10px;max-height:130px;overflow:auto;font-size:11px;white-space:pre-wrap;border:1px solid var(--figma-color-border,#ddd);border-radius:4px;padding:5px;display:none}
+  #log .warn{color:#c77700}#log .error{color:#d42b2b}#log .ok{color:#14ae5c}
+  .flows label{padding:2px 0}
+</style></head>
+<body>
+<h2>1. HTML 업무흐름도 불러오기</h2>
+<input type="file" id="file" accept=".html,.htm">
+<div class="hint">프로세스 플로우 HTML(SVG 도식 + Description)을 선택하세요.</div>
+<div class="flows" id="flows"></div>
+
+<h2>2. 종류별 Figma 컴포넌트 지정</h2>
+<div class="hint">Figma 캔버스에서 컴포넌트(또는 그 인스턴스)를 선택한 뒤 해당 행의 [지정]을 누르세요. 지정하지 않은 종류는 원본 스타일의 기본 도형으로 그립니다. 지정 내용은 저장됩니다.</div>
+<div id="sel">현재 선택: 없음</div>
+<table id="map"></table>
+
+<h2>3. 옵션</h2>
+<label><input type="checkbox" id="oUse" checked> 지정한 컴포넌트 사용</label>
+<label><input type="checkbox" id="oResize" checked> 컴포넌트 크기를 원본 도식 크기에 맞춤</label>
+<label><input type="checkbox" id="oDesc" checked> Description 카드 함께 만들기</label>
+<label><input type="checkbox" id="oLegend"> 범례도 그리기</label>
+<div class="row" style="margin-top:6px">
+  <div>글꼴<input type="text" id="fFam" value="Pretendard"></div>
+  <div>일반<input type="text" id="fReg" value="Regular"></div>
+  <div>굵게<input type="text" id="fBold" value="Bold"></div>
+</div>
+<div class="hint">글꼴이 없으면 Inter로 대체됩니다. (원본은 나눔고딕)</div>
+
+<button class="primary" id="go" disabled>Figma로 변환</button>
+<div id="log"></div>
+
+<script>
+var KIND_DEFS = [
+  ['main', '단계 화면', '#558ED5'],
+  ['sub', '서브화면 · 팝업', '#FFFFFF'],
+  ['sheet', '바텀시트 · 알럿', '#F2F2F2'],
+  ['ref', '공통 · 타 메뉴 화면', '#FFFFFF'],
+  ['auth', '인증', '#FBD4B4'],
+  ['decision', '분기(마름모)', '#FFFFFF'],
+  ['start', '시작', '#558ED5'],
+  ['end', '종료', '#17375E'],
+  ['data', '화면이 받는 값', '#EBF1DE'],
+  ['rule', '판정 기준', '#F2EEF7'],
+  ['flag', '조건부(플래그)', '#FFF2CC'],
+  ['lane', '레인(영역)', '#F2F2F2'],
+  ['description', 'Description 카드', '#FFFFFF']
+];
+var mapping = {};
+var flowsData = [];
+
+// ───────── HTML 파싱 ─────────
+function num(el, a, d) { var v = parseFloat(el.getAttribute(a)); return isNaN(v) ? (d == null ? 0 : d) : v; }
+function norm(c) { return c ? c.toUpperCase() : c; }
+function pathBBox(d) {
+  var n = (d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) || []).map(Number), xs = [], ys = [];
+  for (var i = 0; i + 1 < n.length; i += 2) { xs.push(n[i]); ys.push(n[i + 1]); }
+  if (!xs.length) return null;
+  return { x1: Math.min.apply(null, xs), y1: Math.min.apply(null, ys), x2: Math.max.apply(null, xs), y2: Math.max.apply(null, ys) };
+}
+function prims(root) {
+  var out = [];
+  var els = root.matches && root.matches('rect,circle,path,text') ? [root] : [].slice.call(root.querySelectorAll('rect,circle,path,text'));
+  els.forEach(function (el) {
+    var tag = el.tagName.toLowerCase();
+    var common = { fill: norm(el.getAttribute('fill')), stroke: norm(el.getAttribute('stroke')), sw: el.hasAttribute('stroke-width') ? num(el, 'stroke-width') : null, dash: el.getAttribute('stroke-dasharray') };
+    if (tag === 'rect') out.push(Object.assign({ t: 'rect', x: num(el, 'x'), y: num(el, 'y'), w: num(el, 'width'), h: num(el, 'height'), rx: num(el, 'rx') }, common));
+    else if (tag === 'circle') { var r = num(el, 'r'); out.push(Object.assign({ t: 'ellipse', cx: num(el, 'cx'), cy: num(el, 'cy'), rx: r, ry: r }, common)); }
+    else if (tag === 'path') out.push(Object.assign({ t: 'path', d: el.getAttribute('d') || '' }, common));
+    else if (tag === 'text') out.push({ t: 'text', x: num(el, 'x'), y: num(el, 'y'), s: num(el, 'font-size', 10), b: num(el, 'font-weight', 400) >= 600, fill: norm(el.getAttribute('fill')), str: (el.textContent || '').replace(/\s+$/, '') });
+  });
+  return out;
+}
+function boxOf(ps) {
+  var x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+  function add(a, b, c, d) { x1 = Math.min(x1, a); y1 = Math.min(y1, b); x2 = Math.max(x2, c); y2 = Math.max(y2, d); }
+  var shape = ps.filter(function (p) { return p.t !== 'text'; });
+  var use = shape.length ? shape : ps;
+  use.forEach(function (p) {
+    if (p.t === 'rect') add(p.x, p.y, p.x + p.w, p.y + p.h);
+    else if (p.t === 'ellipse') add(p.cx - p.rx, p.cy - p.ry, p.cx + p.rx, p.cy + p.ry);
+    else if (p.t === 'path') { var b = pathBBox(p.d); if (b) add(b.x1, b.y1, b.x2, b.y2); }
+    else add(p.x, p.y - p.s, p.x + 40, p.y);
+  });
+  if (x1 > x2) return { x: 0, y: 0, w: 0, h: 0 };
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+function classify(id, ps) {
+  var lid = id.toLowerCase();
+  if (/^lane/.test(lid)) return 'lane';
+  if (lid === 'legend') return 'legend';
+  var shapes = ps.filter(function (p) { return p.t !== 'text'; });
+  if (!shapes.length) return 'label';
+  if (/^a_/.test(lid) || /_link$/.test(lid)) return 'arrow';
+  var f = shapes[0];
+  if (f.t === 'ellipse') return f.fill === '#17375E' ? 'end' : 'start';
+  if (f.t === 'path') {
+    if (f.fill && f.fill !== 'NONE' && /z\s*$/i.test(f.d.trim())) return 'decision';
+    return 'arrow';
+  }
+  var fill = f.fill, dashed = !!f.dash;
+  if (fill === '#558ED5') return 'main';
+  if (fill === '#FBD4B4') return 'auth';
+  if (fill === '#EBF1DE') return 'data';
+  if (fill === '#F2EEF7') return 'rule';
+  if (fill === '#FFF2CC') return 'flag';
+  if (fill === '#F2F2F2') return 'sheet';
+  if (fill === '#FFFFFF') return dashed ? 'ref' : 'sub';
+  return 'other';
+}
+function parseFlowSvg(svg, title) {
+  var vb = (svg.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number);
+  var W = num(svg, 'width', vb[2] || 1000), H = num(svg, 'height', vb[3] || 800);
+  var items = [];
+  [].slice.call(svg.children).forEach(function (el) {
+    var tag = el.tagName.toLowerCase();
+    if (tag === 'rect' && el.id === 'background') return;
+    if (tag === 'defs' || tag === 'style' || tag === 'title') return;
+    var id = el.id || tag + '_' + items.length;
+    var ps = prims(el);
+    if (!ps.length) return;
+    var kind = classify(id, ps);
+    items.push({ id: id, kind: kind, box: boxOf(ps), prims: ps });
+  });
+  return { title: title, width: W, height: H, items: items, descriptions: [] };
+}
+function parseHtml(html) {
+  var doc = new DOMParser().parseFromString(html, 'text/html');
+  var flows = [];
+  var arts = [].slice.call(doc.querySelectorAll('article.pf-flow, article[data-flow-id]'));
+  if (arts.length) {
+    arts.forEach(function (a) {
+      var svg = a.querySelector('svg');
+      if (!svg) return;
+      var h = a.querySelector('h2');
+      var f = parseFlowSvg(svg, (h ? h.textContent : a.id).trim());
+      [].slice.call(a.querySelectorAll('.description .element-card')).forEach(function (c) {
+        var t = c.querySelector('h3');
+        var p = c.querySelector('p');
+        var body = p ? p.textContent.trim() : [].slice.call(c.querySelectorAll('li')).map(function (li) { return '· ' + li.textContent.trim(); }).join('\n');
+        f.descriptions.push({ title: t ? t.textContent.trim() : '', body: body });
+      });
+      flows.push(f);
+    });
+  } else {
+    [].slice.call(doc.querySelectorAll('svg')).forEach(function (svg, i) {
+      flows.push(parseFlowSvg(svg, svg.getAttribute('aria-label') || ('flow ' + (i + 1))));
+    });
+  }
+  return flows;
+}
+
+// ───────── UI ─────────
+var $ = function (id) { return document.getElementById(id); };
+function logLine(msg, level) {
+  var l = $('log'); l.style.display = 'block';
+  var d = document.createElement('div'); d.className = level || ''; d.textContent = msg; l.appendChild(d); l.scrollTop = l.scrollHeight;
+}
+function renderMap() {
+  $('map').innerHTML = '';
+  KIND_DEFS.forEach(function (k) {
+    var m = mapping[k[0]];
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td class="k"><span class="sw" style="background:' + k[2] + '"></span>' + k[1] + '</td><td class="n' + (m ? ' set' : '') + '">' + (m ? m.name : '미지정 (기본 도형)') + '</td><td class="b"><button class="sm" data-a="assign">지정</button> <button class="sm" data-a="clear"' + (m ? '' : ' disabled') + '>해제</button></td>';
+    tr.querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { parent.postMessage({ pluginMessage: { type: b.dataset.a, kind: k[0] } }, '*'); };
+    });
+    $('map').appendChild(tr);
+  });
+}
+function renderFlows() {
+  var box = $('flows'); box.innerHTML = '';
+  flowsData.forEach(function (f, i) {
+    var n = {}; f.items.forEach(function (it) { n[it.kind] = (n[it.kind] || 0) + 1; });
+    var l = document.createElement('label');
+    l.innerHTML = '<input type="checkbox" checked data-i="' + i + '"> ' + f.title.replace(/</g, '&lt;') + ' <span class="hint">(요소 ' + f.items.length + ' · 디스크립션 ' + f.descriptions.length + ')</span>';
+    box.appendChild(l);
+  });
+  $('go').disabled = !flowsData.length;
+}
+$('file').onchange = function (e) {
+  var f = e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function () {
+    try {
+      flowsData = parseHtml(r.result);
+      if (!flowsData.length) logLine('도식(SVG)을 찾지 못했습니다. 프로세스 플로우 HTML이 맞는지 확인하세요.', 'warn');
+      else logLine(flowsData.length + '개 플로우를 읽었습니다.', 'ok');
+      renderFlows();
+    } catch (err) { logLine('HTML 분석 실패: ' + err.message, 'error'); }
+  };
+  r.readAsText(f, 'utf-8');
+};
+$('go').onclick = function () {
+  var picked = [].slice.call(document.querySelectorAll('#flows input:checked')).map(function (c) { return flowsData[+c.dataset.i]; });
+  if (!picked.length) { logLine('변환할 플로우를 선택하세요.', 'warn'); return; }
+  $('go').disabled = true;
+  parent.postMessage({ pluginMessage: { type: 'convert', flows: picked, options: {
+    useMapping: $('oUse').checked, resize: $('oResize').checked, desc: $('oDesc').checked, legend: $('oLegend').checked,
+    font: { family: $('fFam').value.trim() || 'Inter', regular: $('fReg').value.trim() || 'Regular', bold: $('fBold').value.trim() || 'Bold' }
+  } } }, '*');
+};
+window.onmessage = function (e) {
+  var m = e.data && e.data.pluginMessage; if (!m) return;
+  if (m.type === 'init' || m.type === 'mapping') { mapping = m.mapping || {}; renderMap(); }
+  else if (m.type === 'selection') $('sel').textContent = '현재 선택: ' + (m.name || '없음');
+  else if (m.type === 'log') logLine(m.msg, m.level);
+  else if (m.type === 'progress') logLine(m.text);
+  else if (m.type === 'done') {
+    $('go').disabled = !flowsData.length;
+    if (m.stats) logLine('완료 — 인스턴스 ' + m.stats.instances + ', 기본 도형 ' + m.stats.shapes + ', 화살표 ' + m.stats.arrows + (m.stats.failed ? ', 실패 ' + m.stats.failed : ''), 'ok');
+  }
+};
+renderMap();
+parent.postMessage({ pluginMessage: { type: 'ready' } }, '*');
+</script>
+</body></html>
