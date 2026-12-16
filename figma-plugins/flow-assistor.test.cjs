@@ -185,6 +185,7 @@ async function run(){
     return n
   }
   figma.getNodeByIdAsync=async id=>page.children.flatMap(f=>f.children).find(n=>n.id===id)
+  delete events.nodechange
   widget.children[1].children[2].props.onClick()
   const cells=['src','dst'].map((id,i)=>({id,x:i*300,y:0,w:100,h:100,shape:'rect'}))
   const edges=['Y','N'].map(text=>({text,source:'src',target:'dst',points:[],color:'#f00',sw:3,elbow:true,endArrow:'classic'}))
@@ -198,6 +199,11 @@ async function run(){
   const data=JSON.parse(pair[1].getPluginData('flowAssistor'))
   assert.equal(data.s.note,'N')
   assert.equal(data.s.color,'#ff0000')
+  assert.equal(typeof events.nodechange,'function','XML panel must watch imported shapes')
+  imported.children[0].x+=10
+  events.nodechange();await tick(250)
+  assert.equal(pair[0].x,150)
+  imported.children[0].x-=10
   page.selection=[pair[1]]
   widget.children[1].children[0].props.onClick()
   send('ready');await tick()
@@ -208,6 +214,48 @@ async function run(){
   imported.children[0].x+=25
   send('update');await tick()
   assert.equal(pair[0].x,165)
+  const frames=page.children.slice()
+  page.children=[{type:'SECTION',children:frames}]
+  figma.getNodeByIdAsync=async id=>frames.flatMap(f=>f.children).find(n=>n.id===id)
+  imported.children[0].x+=10
+  send('update');await tick()
+  assert.equal(pair[0].x,175,'nested import')
+  pair[0].x=0
+  send('update');await tick()
+  assert.equal(pair[0].x,175,'manual refresh must repair displaced lines')
+  imported.children[0].x+=10
+  page.selection=[]
+  events.selectionchange();events.nodechange();await tick(240)
+  assert.equal(pair[0].x,175)
+  page.selection=[pair[0]]
+  events.selectionchange();await tick(240)
+  assert.equal(pair[0].x,185)
+  assert.equal(pair[1].x,175,'unselected line stays unchanged')
+  figma.ui.onmessage({action:'settings',s,autoRefresh:false})
+  page.selection=[imported.children[0]]
+  events.selectionchange();events.nodechange();await tick(240)
+  assert.equal(pair[1].x,175)
+  send('selectedUpdate');await tick()
+  assert.equal(pair[1].x,185)
+  imported.children[0].x+=5
+  page.selection=[imported]
+  events.selectionchange();send('selectedUpdate');await tick()
+  assert.equal(pair[0].x,190)
+  assert.equal(pair[1].x,190)
+  page.selection=pair
+  events.selectionchange()
+  const batchId=messages.at(-1).batch
+  assert.ok(batchId)
+  figma.ui.onmessage({action:'connect',batch:batchId,s:{...s,radius:13,width:19,note:'override',endTip:'dot'},fields:['radius','endTip','note']})
+  await tick()
+  assert.deepEqual(pair.map(l=>l.strokeWeight),[3,7])
+  assert.deepEqual(pair.map(l=>JSON.parse(l.getPluginData('flowAssistor')).s.note),['Y','N'])
+  for(const line of pair){
+    const settings=JSON.parse(line.getPluginData('flowAssistor')).s
+    assert.equal(settings.radius,13)
+    assert.equal(settings.endTip,'dot')
+  }
+  console.log('Selection scope, manual refresh and batch edits passed')
   console.log('XML import and editing passed')
 }
 run()

@@ -42,8 +42,16 @@ summary:after{content:'▾';margin-left:auto}
 output,p{color:var(--figma-color-text-secondary,#667085);overflow-wrap:anywhere}
 p{line-height:1.7}
 output{white-space:pre-line}
-.endpoint{display:grid;grid-template-columns:46px 1fr 1.4fr}
-.endpoint select{width:100%}
+.endpoint{display:grid;grid-template-columns:38px 1fr 1fr;gap:7px}
+.segments{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:2px;gap:1px;background:var(--figma-color-bg-secondary,#eef1f5);border-radius:8px}
+.segments label{position:relative;cursor:pointer}
+.segments input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.segments span{display:grid;place-items:center;height:29px;border-radius:6px;font-size:11px;font-weight:600}
+.segments label:hover span{background:var(--figma-color-bg-hover,#dde3ed)}
+.segments :checked+span,.segments label:hover :checked+span{background:#147356;color:white}
+.segments :focus-visible+span{outline:2px solid var(--figma-color-border-selected,#538aff)}
+.segments svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#startTip svg{transform:scaleX(-1)}
 #variable{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #unlink{flex:none}
 #picker{position:fixed;inset:0;background:var(--figma-color-bg,#fff);padding:16px;overflow:auto}
@@ -53,7 +61,7 @@ output{white-space:pre-line}
 <nav><button data-tab="flow">↳　Flow</button><button data-tab="label">Aa　Label</button></nav>
 <section id="flow">
 <div class="row"><span id="names">두 개체를 선택하세요</span><button id="reverse" title="방향 바꾸기">⇄</button></div>
-<div class="row"><label><input id="auto" type="checkbox" checked>선택 시 자동 연결</label><label><input id="dash" type="checkbox">점선</label></div>
+<div class="row"><label><input id="auto" type="checkbox" checked>자동 연결</label><label><input id="autoRefresh" type="checkbox" checked>자동 갱신</label><label><input id="dash" type="checkbox">점선</label></div>
 <div class="row"><label>경로<select id="mode"><option value="auto">자동 우회</option><option value="bend">직각</option><option value="line">직선</option></select></label>
 <label>반경 px<input id="radius" type="number" min="0" max="200" value="0"></label>
 <label>두께 px<input id="width" type="number" min="1" max="20" value="2"></label></div>
@@ -65,13 +73,13 @@ output{white-space:pre-line}
 <div class="row">
 <label>여백 px<input id="gap" type="number" min="0" max="150" value="8"></label>
 <label>직각 이동 px<input id="shift" type="number" value="0" disabled></label></div>
-<div class="row endpoint"><strong>시작점</strong><select id="startSide" aria-label="시작 위치"></select><select id="startTip" aria-label="시작 모양"></select></div>
-<div class="row endpoint"><strong>끝점</strong><select id="endSide" aria-label="끝 위치"></select><select id="endTip" aria-label="끝 모양"></select></div>
+<div class="row endpoint"><strong>시작점</strong><div class="segments" role="radiogroup" id="startSide" aria-label="시작 위치"></div><div class="segments" role="radiogroup" id="startTip" aria-label="시작 모양"></div></div>
+<div class="row endpoint"><strong>끝점</strong><div class="segments" role="radiogroup" id="endSide" aria-label="끝 위치"></div><div class="segments" role="radiogroup" id="endTip" aria-label="끝 모양"></div></div>
 <div class="row"><label>연결선 주석<input id="note" maxlength="80" placeholder="예) 로그인 성공"></label>
 <div><label><input id="matchLine" type="checkbox" checked>선 색상과 동일</label>
 <input id="noteColor" aria-label="주석 색상" type="color" style="width:100%;margin-top:4px" value="#5365df" disabled></div></div>
 <div class="row"><button id="connect" class="primary">연결 / 설정 적용</button></div>
-<div class="row"><button id="update">전체 갱신</button><button id="delete">선택 연결선 삭제</button></div>
+<div class="row"><button id="selectedUpdate">선택 갱신</button><button id="update">전체 갱신</button><button id="delete">선택 선 삭제</button></div>
 </section>
 <section id="label" hidden>
 <div class="card"><strong id="count"></strong><p>Button　→　Button (로그인)</p>프레임을 선택하면 중첩 인스턴스도 포함합니다.</div>
@@ -87,13 +95,46 @@ output{white-space:pre-line}
 </aside>
 <script>
 const el=id=>document.getElementById(id)
-for(const end of ['start','end']){
-  for(const [value,title] of Object.entries({auto:'자동',top:'↑ 위',bottom:'↓ 아래',left:'← 왼쪽',right:'→ 오른쪽'}))
-    el(end+'Side').add(new Option(title,value))
-  for(const [value,title] of Object.entries({none:'─ 라인',dot:'● 닷',solid:'▶ 채운 삼각형',outline:'▷ 라인 삼각형',arrow:'› 화살표'}))
-    el(end+'Tip').add(new Option(title,value))
+const sideOptions=[
+  ['auto','자동',''],['top','위','M10 17V3M4 9L10 3L16 9'],
+  ['bottom','아래','M10 3V17M4 11L10 17L16 11'],
+  ['left','왼쪽','M17 10H3M9 4L3 10L9 16'],['right','오른쪽','M3 10H17M11 4L17 10L11 16']
+]
+const tipOptions=[
+  ['none','라인','M2 10H18'],['dot','닷','M2 10H11M9 10a4 4 0 1 0 8 0a4 4 0 1 0 -8 0'],
+  ['solid','채운 삼각형','M2 10H8M8 4L18 10L8 16Z'],
+  ['outline','라인 삼각형','M2 10H8M8 4L18 10L8 16Z'],
+  ['arrow','화살표','M2 10H18M12 4L18 10L12 16']
+]
+function segmentGroup(id,items,initial){
+  const group=el(id)
+  for(const [value,title,path] of items){
+    const label=document.createElement('label')
+    label.title=group.getAttribute('aria-label')+' · '+title
+    const radio=document.createElement('input')
+    radio.type='radio'
+    radio.name=id
+    radio.value=value
+    radio.checked=value===initial
+    radio.setAttribute('aria-label',title)
+    const icon=document.createElement('span')
+    icon.setAttribute('aria-hidden','true')
+    const fill=value==='solid'||value==='dot'?'currentColor':'none'
+    icon.innerHTML=path?'<svg viewBox="0 0 20 20"><path fill="'+fill+'" d="'+path+'"/></svg>':'자동'
+    label.append(radio,icon)
+    group.appendChild(label)
+  }
 }
-el('endTip').value='arrow'
+function segmentValue(id){return el(id).querySelector('input:checked').value}
+function selectSegment(id,value){
+  const items=Array.from(el(id).querySelectorAll('input'))
+  const selected=items.find(item=>item.value===value)||items[0]
+  selected.checked=true
+}
+for(const end of ['start','end']){
+  segmentGroup(end+'Side',sideOptions,'auto')
+  segmentGroup(end+'Tip',tipOptions,end==='end'?'arrow':'none')
+}
 const num=(id,min,max)=>Math.min(max,Math.max(min,Number(el(id).value)||0))
 let editing=null,variable=null,request=0,collections=[],variables=[]
 function bind(ref){
@@ -127,17 +168,27 @@ el('variable').onclick=()=>{
   ask('collections')
 }
 el('closePicker').onclick=closePicker
-el('unlink').onclick=()=>{bind(null);drawPalette();send('settings')}
+let batch=null
+const fields=new Set()
+function mark(key){
+  if(!batch||!key||['auto','autoRefresh','collections','query'].includes(key))return
+  if(key==='hex')key='color'
+  fields.add(key)
+  if(key==='color')fields.add('variable')
+  if(key==='matchLine'&&!el('matchLine').checked)fields.add('noteColor')
+  el('connect').disabled=false
+}
+el('unlink').onclick=()=>{bind(null);mark('color');drawPalette();send('settings')}
 el('query').oninput=e=>{e.stopPropagation();list()}
 el('collections').onchange=()=>ask('variables',{collection:collections[el('collections').selectedIndex]})
 function send(action,tab){
   const s={variable,auto:el('auto').checked,dash:el('dash').checked,mode:el('mode').value,radius:num('radius',0,200),
     matchLine:el('matchLine').checked,noteColor:el('noteColor').value,
-    startSide:el('startSide').value,endSide:el('endSide').value,startTip:el('startTip').value,endTip:el('endTip').value,
+    startSide:segmentValue('startSide'),endSide:segmentValue('endSide'),startTip:segmentValue('startTip'),endTip:segmentValue('endTip'),
     color:el('color').value,width:num('width',1,20),gap:num('gap',0,150),shift:num('shift',-2000,2000),note:el('note').value.trim()}
   if(s.mode!=='bend') s.shift=0
   el('shift').disabled=s.mode!=='bend'
-  parent.postMessage({pluginMessage:{action,tab,s,editing}},'*')
+  parent.postMessage({pluginMessage:{action,tab,s,editing,batch,fields:[...fields],autoRefresh:el('autoRefresh').checked}},'*')
 }
 function show(tab){
   for(const b of document.querySelectorAll('nav button')){
@@ -191,6 +242,7 @@ slots.forEach((b,i)=>b.onclick=()=>{
     request++
     bind(null)
     el('color').value=colors[i]
+    mark('color')
     send('settings')
   }
   drawPalette()
@@ -199,12 +251,16 @@ for(const b of document.querySelectorAll('button')) if(!b.closest('#palette,#bin
   if(b.dataset.tab){show(b.dataset.tab);send('tab',b.dataset.tab)}
   else send(b.id)
 }
+document.addEventListener('click',e=>{
+  if(e.target.type==='radio')mark(e.target.name)
+})
 document.oninput=e=>{
   if(e.target===el('hex')){
     if(!e.target.validity.valid)return
     el('color').value='#'+e.target.value.replace('#','')
   }
   if(e.target===el('color')||e.target===el('hex')){request++;bind(null)}
+  mark(e.target.name||e.target.id)
   drawPalette();send('settings')
 }
 onmessage=e=>{
@@ -224,7 +280,7 @@ onmessage=e=>{
     if(m.chosen){
       if(el('picker').hidden&&pendingSlot>=0)colors[pendingSlot]=m.chosen
       pendingSlot=-1
-      closePicker();bind(m.chosen);el('color').value=m.color;drawPalette();send('settings')
+      closePicker();bind(m.chosen);el('color').value=m.color;mark('color');drawPalette();send('settings')
     }
     return
   }
@@ -236,6 +292,10 @@ onmessage=e=>{
   if(m.tab||m.names){registering=false;drawPalette()}
   if(m.tab)show(m.tab)
   if('editing' in m){
+    batch=m.batch||null
+    fields.clear()
+    el('note').disabled=!!batch
+    el('note').placeholder=batch?'각 선의 주석 유지':'예) 로그인 성공'
     editing=m.editing
     el('connect').textContent=editing?'선택한 연결선 저장':'연결 / 설정 적용'
   }
@@ -244,8 +304,8 @@ onmessage=e=>{
     el('matchLine').checked=s.matchLine!==false
     el('noteColor').value=s.noteColor||s.color
     closePicker();bind(s.variable)
-    for(const k of ['mode','width','color','gap','shift','note','startTip','endTip'])el(k).value=s[k]
-    for(const k of ['startSide','endSide'])el(k).value=s[k]||'auto'
+    for(const k of ['mode','width','color','gap','shift','note'])el(k).value=s[k]
+    for(const k of ['startSide','endSide','startTip','endTip'])selectSegment(k,s[k])
     el('radius').value=s.radius||0
     el('dash').checked=s.dash
     drawPalette()
@@ -255,6 +315,16 @@ onmessage=e=>{
     el('names').textContent=m.names.length===2?m.names.join(' → '):'연결선 또는 두 개체를 선택하세요'
     el('names').title=el('names').textContent
     el('connect').disabled=el('reverse').disabled=m.names.length!==2
+  }
+  if(m.batch){
+    el('names').textContent='연결선 '+m.size+'개 선택'
+    el('names').title=el('names').textContent
+    el('connect').textContent=m.size+'개 연결선에 변경사항 적용'
+    el('note').value=''
+  }
+  if(m.savedBatch&&m.savedBatch===batch){
+    fields.clear()
+    el('connect').disabled=true
   }
   if(m.count!==undefined){
     el('count').textContent='인스턴스 '+m.count+'개 선택됨'

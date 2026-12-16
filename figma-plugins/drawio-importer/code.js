@@ -71,9 +71,15 @@ async function prepareFonts(f) {
   FONT.bold = await tryLoad({ family: f.family, style: f.bold }, { family: 'Inter', style: 'Bold' });
 }
 async function setChars(t, str) {
+  var autoResize = t.textAutoResize, width = t.width, height = t.height;
   var fonts = t.fontName === figma.mixed ? t.getRangeAllFontNames(0, Math.max(t.characters.length, 1)) : [t.fontName];
   for (var i = 0; i < fonts.length; i++) await figma.loadFontAsync(fonts[i]);
   t.characters = str;
+  if (autoResize === 'NONE' || autoResize === 'HEIGHT') {
+    if (t.textAutoResize !== 'NONE') t.textAutoResize = 'NONE';
+    t.resize(width, height);
+  }
+  if (t.textAutoResize !== autoResize) t.textAutoResize = autoResize;
 }
 function makeText(str, c, box) {
   var t = figma.createText();

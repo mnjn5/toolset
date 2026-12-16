@@ -214,22 +214,28 @@ async function paint(node,path,s){
 }
 const readFlow=n=>n.type==='VECTOR' && n.getPluginData(flowKey)
 const valid=n=>n && !n.removed && n.absoluteBoundingBox && n.type!=='WIDGET' && !readFlow(n) && !n.getPluginData('flowNote')
-async function redraw(link,a,b,s,note){
+async function redraw(link,a,b,s,note,force,geometry){
   const parent=a.parent===b.parent?a.parent:figma.currentPage
   const start=bounds(a),end=bounds(b)
-  const obstacles=parent.children.filter(n=>n!==a && n!==b && n.visible &&
-    ['FRAME','INSTANCE','COMPONENT','RECTANGLE','GROUP','SECTION'].includes(n.type) && n.absoluteBoundingBox)
-    .map(bounds).filter(o=>o.r>=Math.min(start.l,end.l)-300 && o.l<=Math.max(start.r,end.r)+300 &&
+  let boxes=geometry&&geometry.get(parent.id)
+  if(!boxes){
+    boxes=parent.children.filter(n=>n.visible &&
+      ['FRAME','INSTANCE','COMPONENT','RECTANGLE','GROUP','SECTION'].includes(n.type) && n.absoluteBoundingBox)
+      .map(n=>({id:n.id,box:bounds(n)}))
+    if(geometry)geometry.set(parent.id,boxes)
+  }
+  const obstacles=boxes.filter(n=>n.id!==a.id&&n.id!==b.id).map(n=>n.box)
+    .filter(o=>o.r>=Math.min(start.l,end.l)-300 && o.l<=Math.max(start.r,end.r)+300 &&
       o.b>=Math.min(start.t,end.t)-300 && o.t<=Math.max(start.b,end.b)+300 &&
       ![start,end].some(c=>c.x>o.l && c.x<o.r && c.y>o.t && c.y<o.b))
   let path=(sides[s.startSide]||sides[s.endSide]?anchored:route)(start,end,obstacles,s)
-  if(link.parent && link.parent.type==='FRAME'){
+  if(link.parent && link.parent.absoluteTransform){
     const [[xx,xy,tx],[yx,yy,ty]]=link.parent.absoluteTransform
     const det=xx*yy-xy*yx
     path=path.map(([x,y])=>[((x-tx)*yy-(y-ty)*xy)/det,((y-ty)*xx-(x-tx)*yx)/det])
   }
   const signature=JSON.stringify([path,s,note?note.id:null]) + (s.startTip==='solid'||s.endTip==='solid' ? ':outward' : '')
-  if(link.getPluginData('route')===signature) return
+  if(!force && link.getPluginData('route')===signature) return
   await paint(link,path,s)
   if(note){
     if(s.matchLine===false && /^#[0-9a-f]{6}$/i.test(s.noteColor)){
@@ -261,30 +267,71 @@ function openPanel(tab) {
     let page=figma.currentPage, options, previous=[], timer, queue=Promise.resolve()
     const send=data=>figma.ui.postMessage(data)
     const status=message=>send({message})
-    const links=()=>{
-      const result=page.children.filter(readFlow)
-      for(const frame of page.children){
-        if(frame.type==='FRAME'&&frame.getPluginData('flowImport'))result.push(...frame.children.filter(readFlow))
+    let index=null,autoRefresh=true
+    function links(){
+      if(index)return index.all
+      const result=[]
+      const attached=new Map()
+      function add(id,link){
+        if(!attached.has(id))attached.set(id,new Set())
+        attached.get(id).add(link)
       }
+      function visit(parent){
+        for(const node of parent.children){
+          if(readFlow(node)){
+            result.push(node)
+            try{
+              const d=JSON.parse(readFlow(node))
+              add(d.a,node);add(d.b,node)
+              if(d.note)add(d.note,node)
+            }catch(e){console.warn(node.id,e)}
+          }
+          else if(['FRAME','SECTION','GROUP'].includes(node.type)&&node.children)visit(node)
+        }
+      }
+      visit(page)
+      index={all:result,attached}
       return result
+    }
+    function scope(selected){
+      const found=new Set()
+      function visit(n){
+        if(n.removed||n.type==='WIDGET')return
+        if(readFlow(n)){found.add(n);return}
+        if(!index)links()
+        for(const link of index.attached.get(n.id)||[])found.add(link)
+        if(n.children&&['FRAME','SECTION','GROUP','COMPONENT','COMPONENT_SET','INSTANCE'].includes(n.type)){
+          for(const child of n.children)visit(child)
+        }
+      }
+      for(const n of selected)visit(n)
+      return Array.from(found)
     }
     const get=id=>id?figma.getNodeByIdAsync(id):Promise.resolve(null)
     function enqueue(fn){
       queue=queue.then(fn).catch(e=>status(e.message||String(e)))
     }
-    async function update(){
+    async function update(all,force=false){
       let missing=0
-      for(const link of links()){
-        const data=JSON.parse(readFlow(link))
-        const [a,b,note]=await Promise.all([get(data.a),get(data.b),get(data.note)])
-        if(!valid(a)||!valid(b)||link.removed){missing++;continue}
-        try{await redraw(link,a,b,data.s,note && note.getPluginData('flowNote')===link.id?note:null)}catch(e){missing++}
+      const geometry=new Map()
+      for(const link of all){
+        try{
+          const data=JSON.parse(readFlow(link))
+          const [a,b,note]=await Promise.all([get(data.a),get(data.b),get(data.note)])
+          if(!valid(a)||!valid(b)||link.removed){missing++;continue}
+          await redraw(link,a,b,data.s,note && note.getPluginData('flowNote')===link.id?note:null,force,geometry)
+        }catch(e){missing++;console.warn('FlowAssistor',link.id,e)}
       }
-      return missing
+      if(force)status(all.length?'연결선 갱신 '+(all.length-missing)+'개 · 확인 필요 '+missing+'개':'갱신할 연결선이 없습니다.')
     }
-    function schedule(){
+    function schedule(event){
+      if(event&&event.nodeChanges&&event.nodeChanges.some(c=>c.type!=='PROPERTY_CHANGE'||(c.properties||[]).includes('parent')))index=null
       clearTimeout(timer)
-      timer=setTimeout(()=>enqueue(update),180)
+      if(!autoRefresh||!page.selection.length)return
+      timer=setTimeout(()=>{
+        const targets=scope(page.selection)
+        if(targets.length)enqueue(()=>{if(autoRefresh)return update(targets)})
+      },180)
     }
     function endpoints(){
       const nodes=page.selection.filter(valid)
@@ -329,6 +376,7 @@ function openPanel(tab) {
         link.name=flowName+(s.note?' · '+s.note:'')
         if(note)note.name=link.name+' · 주석'
         link.setPluginData(flowKey,JSON.stringify({a:a.id,b:b.id,s,note:note?note.id:null}))
+        index=null
         if(importFrame)return link
         figma.commitUndo()
         status(fresh?'연결선을 만들었습니다.':'연결선 변경사항을 저장했습니다.')
@@ -343,6 +391,15 @@ function openPanel(tab) {
       const current=++revision
       editing=null
       const selected=page.selection
+      schedule()
+      if(tab==='flow'&&selected.length>1&&selected.every(readFlow)){
+        previous=[]
+        const data=JSON.parse(readFlow(selected[0]))
+        options=Object.assign({},data.s,ends(data.s),{auto:options.auto})
+        send({names:[],editing:null,batch:current,size:selected.length,settings:options,
+          message:'첫 선의 설정을 표시합니다. 변경한 항목만 일괄 적용합니다.'})
+        return
+      }
       if(tab==='flow' && selected.length===1 && readFlow(selected[0])){
         const link=selected[0]
         const data=JSON.parse(readFlow(link))
@@ -378,16 +435,15 @@ function openPanel(tab) {
     function ordered(){
       return endpoints().sort((a,b)=>previous.indexOf(a.id)-previous.indexOf(b.id))
     }
+    page.on('nodechange',schedule)
+    figma.on('currentpagechange',()=>figma.closePlugin())
+    figma.once('close',()=>{clearTimeout(timer);resolve()})
     if(tab==='xml'){
-      figma.once('close',()=>resolve())
       startXmlImport(connect)
       return
     }
     figma.showUI(__html__,{title:'FlowAssistor',width:366,height:590,themeColors:true})
-    page.on('nodechange',schedule)
     figma.on('selectionchange',()=>refresh(true))
-    figma.on('currentpagechange',()=>figma.closePlugin())
-    figma.once('close',()=>{clearTimeout(timer);resolve()})
     async function picker(msg){
       const reply=data=>send(Object.assign({pickerId:msg.pickerId},data))
       try{
@@ -428,6 +484,10 @@ function openPanel(tab) {
         return
       }
       options=msg.s
+      if(typeof msg.autoRefresh==='boolean'&&msg.autoRefresh!==autoRefresh){
+        autoRefresh=msg.autoRefresh
+        schedule()
+      }
       if(action==='ready'){
         send({tab});refresh(false)
         enqueue(async()=>{
@@ -443,10 +503,38 @@ function openPanel(tab) {
             }))
           }finally{send({palette})}
         })
-        enqueue(update);return
+        return
       }
       if(action==='settings') return
       if(action==='tab'){tab=msg.tab;refresh(false);return}
+      if(action==='connect'&&msg.batch){
+        const targets=page.selection.slice()
+        if(msg.batch!==revision||targets.length<2||!targets.every(readFlow))return refresh(false)
+        const allowed=['color','variable','width','radius','mode','gap','shift','dash','startTip','endTip','startSide','endSide','matchLine','noteColor']
+        const fields=allowed.filter(k=>msg.fields.includes(k))
+        if(!fields.length)return status('변경할 설정을 선택하세요.')
+        enqueue(async()=>{
+          let saved=0
+          const geometry=new Map()
+          for(const link of targets){
+            try{
+              const d=JSON.parse(readFlow(link))
+              const [a,b,note]=await Promise.all([get(d.a),get(d.b),get(d.note)])
+              if(!valid(a)||!valid(b))continue
+              const s=Object.assign({},d.s,ends(d.s))
+              for(const key of fields)s[key]=msg.s[key]
+              if(s.mode!=='bend')s.shift=0
+              await redraw(link,a,b,s,note&&note.getPluginData('flowNote')===link.id?note:null,true,geometry)
+              d.s=s
+              link.setPluginData(flowKey,JSON.stringify(d))
+              saved++
+            }catch(e){console.warn(link.id,e)}
+          }
+          if(saved)figma.commitUndo()
+          if(revision===msg.batch)send({savedBatch:msg.batch,message:'저장 '+saved+'개 · 확인 필요 '+(targets.length-saved)+'개'})
+        })
+        return
+      }
       if(action==='reverse'||action==='connect'){
         if((msg.editing||null)!==(editing?editing.link.id:null))return refresh(false)
         if(editing){
@@ -472,8 +560,12 @@ function openPanel(tab) {
         enqueue(()=>connect(nodes,msg.s))
         return
       }
-      if(action==='update'){
-        enqueue(async()=>status('전체 갱신 완료 · 확인 필요 '+await update()+'개'))
+      if(action==='update'||action==='selectedUpdate'){
+        const selection=page.selection.slice()
+        enqueue(()=>{
+          if(action==='update')index=null
+          return update(action==='update'?links():scope(selection),true)
+        })
         return
       }
       if(action==='delete'){
@@ -489,7 +581,7 @@ function openPanel(tab) {
             if(note&&note.getPluginData('flowNote')===link.id) note.remove()
             link.remove()
           }
-          if(targets.length) figma.commitUndo()
+          if(targets.length){index=null;figma.commitUndo()}
           status('연결선 '+targets.length+'개 삭제')
         })
         return
@@ -630,9 +722,15 @@ async function prepareFonts(f) {
   FONT.bold = await tryLoad({ family: f.family, style: f.bold }, { family: 'Inter', style: 'Bold' });
 }
 async function setChars(t, str) {
+  var autoResize = t.textAutoResize, width = t.width, height = t.height;
   var fonts = t.fontName === figma.mixed ? t.getRangeAllFontNames(0, Math.max(t.characters.length, 1)) : [t.fontName];
   for (var i = 0; i < fonts.length; i++) await figma.loadFontAsync(fonts[i]);
   t.characters = str;
+  if (autoResize === 'NONE' || autoResize === 'HEIGHT') {
+    if (t.textAutoResize !== 'NONE') t.textAutoResize = 'NONE';
+    t.resize(width, height);
+  }
+  if (t.textAutoResize !== autoResize) t.textAutoResize = autoResize;
 }
 function makeText(str, c, box) {
   var t = figma.createText();
