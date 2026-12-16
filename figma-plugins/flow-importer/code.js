@@ -169,7 +169,12 @@ function pathSvg(groups, W, H) {
 
 // ───────── 인스턴스 텍스트 채우기 ─────────
 async function fillInstanceTexts(inst, lines) {
-  var tn = inst.findAll(function (n) { return n.type === 'TEXT' && n.visible; });
+  var all = inst.findAll(function (n) { return n.type === 'TEXT'; });
+  var norm = function (n) { return String(n.name).toLowerCase().replace(/[^a-z0-9가-힣]/g, ''); };
+  // Node-Link 레이어는 채우지 않고, 'Label' 레이어가 있으면 줄바꿈 포함 전체를 그 레이어에 넣는다
+  var cand = all.filter(function (n) { return norm(n) !== 'nodelink'; });
+  var lab = cand.filter(function (n) { return norm(n) === 'label'; });
+  var tn = lab.length ? [lab[0]] : cand.filter(function (n) { return n.visible; });
   tn.sort(function (a, b) {
     var A = a.absoluteBoundingBox, B = b.absoluteBoundingBox;
     if (!A || !B) return 0;

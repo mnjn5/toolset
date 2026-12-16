@@ -1,0 +1,13 @@
+{
+  "name": "FlowAssistor",
+  "id": "rename-by-label-widget-20261216",
+  "api": "1.0.0",
+  "widgetApi": "1.0.0",
+  "containsWidget": true,
+  "permissions": ["teamlibrary"],
+  "editorType": ["figma"],
+  "main": "code.js",
+  "ui": "ui.html",
+  "documentAccess": "dynamic-page",
+  "networkAccess": {"allowedDomains":["none"]}
+}

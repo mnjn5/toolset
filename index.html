@@ -80,6 +80,21 @@
         </details>
       </article>
       <article class="tool-card">
+        <h2>사용자 흐름과 레이블 관리 · FlowAssistor</h2>
+        <p>draw.io XML을 가져와 연결선을 편집하거나 직접 그립니다. Label 탭에서는 인스턴스 이름에 레이블을 붙이거나 제거합니다.</p>
+        <a class="open" href="./figma-plugins/dist/rename-by-label-widget.zip" download>위젯 다운로드 (ZIP) ↓</a>
+        <details>
+          <summary>설치 및 사용 방법</summary>
+          <ol>
+            <li>압축을 풀고 Figma 데스크톱의 Widgets → Development → Import widget from manifest…에서 manifest.json을 선택합니다.</li>
+            <li>XML을 누르고 .drawio 또는 .xml 파일을 선택하거나 XML을 붙여넣습니다. ‘FlowAssistor 연결선으로 변환’을 켜고 변환하면 경유점을 다시 계산합니다. 양끝이 연결되지 않은 선은 고정된 선으로 가져옵니다.</li>
+            <li>가져오기 창을 닫고 Flow를 열어 연결선을 선택하면 편집할 수 있습니다. 새 선은 출발 개체와 도착 개체를 Shift로 함께 선택해 만듭니다. 패널을 열어 두면 이동한 개체에 맞춰 선이 갱신됩니다.</li>
+            <li>선의 모서리 반경과 시작점·끝점의 위치 및 모양을 각각 정하고 ‘연결 / 설정 적용’을 누릅니다. Label 탭은 인스턴스의 Label 속성값을 이름 뒤에 붙이고 건너뛴 이유를 표시합니다.</li>
+            <li>기존 플러그인과 기록이 분리됩니다. 기존 플러그인으로 붙인 레이블은 해당 플러그인에서 먼저 제거하세요.</li>
+          </ol>
+        </details>
+      </article>
+      <article class="tool-card">
         <h2>인스턴스 이름에 레이블 추가 · Rename by Label</h2>
         <p>선택 영역의 인스턴스 이름 뒤에 Label 값을 붙입니다. 다시 적용하면 Button (로그인)처럼 붙인 레이블만 갱신합니다.</p>
         <a class="open" href="./figma-plugins/dist/rename-by-label.zip" download>플러그인 다운로드 (ZIP) ↓</a>

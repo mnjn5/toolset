@@ -101,7 +101,13 @@ function shownText(c, opt) {
   return t;
 }
 async function fillInstance(inst, text) {
-  var tn = inst.findAll(function (n) { return n.type === 'TEXT' && n.visible; });
+  var all = inst.findAll(function (n) { return n.type === 'TEXT'; });
+  var norm = function (n) { return String(n.name).toLowerCase().replace(/[^a-z0-9가-힣]/g, ''); };
+  // Node-Link 레이어는 절대 채우지 않는다(줄바꿈 텍스트가 넘어가는 문제 방지)
+  var cand = all.filter(function (n) { return norm(n) !== 'nodelink'; });
+  // 'Label' 레이어가 있으면 줄바꿈 포함 전체 문구를 그 레이어 하나에 넣는다
+  var lab = cand.filter(function (n) { return norm(n) === 'label'; });
+  var tn = lab.length ? [lab[0]] : cand.filter(function (n) { return n.visible; });
   tn.sort(function (a, b) {
     var A = a.absoluteBoundingBox, B = b.absoluteBoundingBox;
     return A && B ? (A.y - B.y) || (A.x - B.x) : 0;

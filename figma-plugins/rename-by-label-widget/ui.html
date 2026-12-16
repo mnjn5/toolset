@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:14px 16px;font:12px/1.45 Inter,sans-serif;background:var(--figma-color-bg,#fff);color:var(--figma-color-text,#172435)}
+nav,.row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+nav{background:var(--figma-color-bg-secondary,#eee);padding:3px;border-radius:10px}
+button,input,select{border:1px solid var(--figma-color-border,#ddd);background:var(--figma-color-bg,#fff);color:inherit;border-radius:7px;font:inherit;height:32px;padding:0 8px;min-width:0}
+button{cursor:pointer;font-weight:600;flex:1}
+button:hover{filter:brightness(.92)}
+button:disabled{opacity:.45;cursor:default}
+nav button{background:transparent;border:0}
+nav .active{background:#20293d;color:#fff}
+.primary{background:#127157;color:#fff;border:0}
+#delete{color:var(--figma-color-text-danger,#aa2929)}
+label{flex:1;min-width:0;display:block}
+label input,label select{display:block;margin-top:4px;width:100%}
+input[type=checkbox]{display:inline;width:14px;height:14px;vertical-align:middle;margin:0 5px 2px 0;accent-color:#127157}
+input[type=color]{padding:1px;width:28px;flex:none}
+#hex{width:74px;font-size:11px;padding:0 4px}
+#hex:invalid{border-color:#d33}
+#palette span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#palette i{flex:none}
+#palette{gap:5px}
+#palette button{font-size:11px;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:4px}
+#palette i{width:14px;height:14px;border-radius:50%;border:1px solid #8886}
+#palette [aria-pressed=true]{outline:2px solid #149875;outline-offset:-2px}
+#registerColor{flex:none;width:38px}
+#palette button.slot{flex:none;width:32px}
+#palette i{width:18px;height:18px}
+#palette{position:relative}
+#palette details{flex:1;min-width:0}
+summary{display:flex;align-items:center;gap:6px;height:32px;border:1px solid var(--figma-color-border,#ddd);border-radius:7px;padding:0 8px;cursor:pointer}
+summary:after{content:'▾';margin-left:auto}
+#binding{position:absolute;top:36px;left:0;right:0;padding:10px;box-shadow:0 4px 18px #0002;background:var(--figma-color-bg,#fff);border-radius:8px;z-index:1}
+#palette #binding button[hidden]{display:none}
+#binding #variable{width:auto;display:block}
+#noteColor:disabled{opacity:.7}
+#reverse{flex:none;width:34px;font-size:17px}
+#names{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.card{background:var(--figma-color-bg-secondary,#eff2f6);border-radius:10px;padding:12px;margin-bottom:12px}
+output,p{color:var(--figma-color-text-secondary,#667085);overflow-wrap:anywhere}
+p{line-height:1.7}
+output{white-space:pre-line}
+.endpoint{display:grid;grid-template-columns:46px 1fr 1.4fr}
+.endpoint select{width:100%}
+#variable{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#unlink{flex:none}
+#picker{position:fixed;inset:0;background:var(--figma-color-bg,#fff);padding:16px;overflow:auto}
+#picker select,#picker input{width:100%;margin-bottom:10px}
+#results button{display:block;width:100%;text-align:left;height:auto;overflow-wrap:anywhere;padding:8px;margin-bottom:4px}
+</style>
+<nav><button data-tab="flow">↳　Flow</button><button data-tab="label">Aa　Label</button></nav>
+<section id="flow">
+<div class="row"><span id="names">두 개체를 선택하세요</span><button id="reverse" title="방향 바꾸기">⇄</button></div>
+<div class="row"><label><input id="auto" type="checkbox" checked>선택 시 자동 연결</label><label><input id="dash" type="checkbox">점선</label></div>
+<div class="row"><label>경로<select id="mode"><option value="auto">자동 우회</option><option value="bend">직각</option><option value="line">직선</option></select></label>
+<label>반경 px<input id="radius" type="number" min="0" max="200" value="0"></label>
+<label>두께 px<input id="width" type="number" min="1" max="20" value="2"></label></div>
+<div class="row" id="palette" aria-label="자주 쓰는 색상">
+<details id="paintPanel"><summary><i id="swatch"></i><span id="currentColor"></span></summary>
+<div class="row" id="binding"><input id="color" type="color" aria-label="선 색상" value="#5365df"><input id="hex" aria-label="HEX 코드" value="#5365DF" maxlength="7" pattern="#?[0-9a-fA-F]{6}" required><button id="variable">◇ 색상 변수 선택</button><button id="unlink" hidden>연결 해제</button></div></details>
+<button class="slot" disabled></button><button class="slot" disabled></button><button class="slot" disabled></button>
+<button id="registerColor" disabled title="현재 색상을 등록할 자리를 선택합니다">색상 등록</button></div>
+<div class="row">
+<label>여백 px<input id="gap" type="number" min="0" max="150" value="8"></label>
+<label>직각 이동 px<input id="shift" type="number" value="0" disabled></label></div>
+<div class="row endpoint"><strong>시작점</strong><select id="startSide" aria-label="시작 위치"></select><select id="startTip" aria-label="시작 모양"></select></div>
+<div class="row endpoint"><strong>끝점</strong><select id="endSide" aria-label="끝 위치"></select><select id="endTip" aria-label="끝 모양"></select></div>
+<div class="row"><label>연결선 주석<input id="note" maxlength="80" placeholder="예) 로그인 성공"></label>
+<div><label><input id="matchLine" type="checkbox" checked>선 색상과 동일</label>
+<input id="noteColor" aria-label="주석 색상" type="color" style="width:100%;margin-top:4px" value="#5365df" disabled></div></div>
+<div class="row"><button id="connect" class="primary">연결 / 설정 적용</button></div>
+<div class="row"><button id="update">전체 갱신</button><button id="delete">선택 연결선 삭제</button></div>
+</section>
+<section id="label" hidden>
+<div class="card"><strong id="count"></strong><p>Button　→　Button (로그인)</p>프레임을 선택하면 중첩 인스턴스도 포함합니다.</div>
+<div class="row"><button id="apply" class="primary">레이블 적용</button><button id="remove">레이블 제거</button></div>
+<p>인스턴스의 Label 속성 값을 이름 뒤에 붙입니다. 대소문자는 구분하지 않으며 라벨과 레이블도 인식합니다. 제거할 때는 위젯이 붙인 부분만 지웁니다.</p>
+</section>
+<output aria-live="polite" id="result"></output>
+<aside id="picker" hidden>
+<div class="row"><strong>색상 변수</strong><button id="closePicker">닫기</button></div>
+<select id="collections" aria-label="컬렉션"></select>
+<input id="query" type="search" placeholder="변수 이름 검색">
+<p id="warning"></p><div id="results"></div>
+</aside>
+<script>
+const el=id=>document.getElementById(id)
+for(const end of ['start','end']){
+  for(const [value,title] of Object.entries({auto:'자동',top:'↑ 위',bottom:'↓ 아래',left:'← 왼쪽',right:'→ 오른쪽'}))
+    el(end+'Side').add(new Option(title,value))
+  for(const [value,title] of Object.entries({none:'─ 라인',dot:'● 닷',solid:'▶ 채운 삼각형',outline:'▷ 라인 삼각형',arrow:'› 화살표'}))
+    el(end+'Tip').add(new Option(title,value))
+}
+el('endTip').value='arrow'
+const num=(id,min,max)=>Math.min(max,Math.max(min,Number(el(id).value)||0))
+let editing=null,variable=null,request=0,collections=[],variables=[]
+function bind(ref){
+  variable=ref||null
+  el('variable').textContent='◇ '+(variable?variable.name:'색상 변수 선택')
+  el('variable').title=el('variable').textContent
+  el('unlink').hidden=!variable
+  el('registerColor').title=variable?'선택한 색상 변수를 저장합니다':'현재 HEX 색상을 저장합니다'
+}
+function closePicker(){request++;el('picker').hidden=true}
+function ask(action,data={}){
+  variables=[]
+  el('results').textContent='불러오는 중…'
+  parent.postMessage({pluginMessage:{action,pickerId:++request,...data}},'*')
+}
+function list(){
+  const q=el('query').value.trim().toLowerCase()
+  const rows=variables.filter(v=>v.name.toLowerCase().includes(q))
+  el('results').textContent=rows.length?'':'일치하는 색상 변수가 없습니다.'
+  for(const ref of rows){
+    const b=document.createElement('button')
+    b.textContent=ref.name
+    b.onclick=()=>ask('chooseVariable',{ref})
+    el('results').appendChild(b)
+  }
+}
+el('variable').onclick=()=>{
+  el('picker').hidden=false
+  el('collections').replaceChildren()
+  el('warning').textContent=el('query').value=''
+  ask('collections')
+}
+el('closePicker').onclick=closePicker
+el('unlink').onclick=()=>{bind(null);drawPalette();send('settings')}
+el('query').oninput=e=>{e.stopPropagation();list()}
+el('collections').onchange=()=>ask('variables',{collection:collections[el('collections').selectedIndex]})
+function send(action,tab){
+  const s={variable,auto:el('auto').checked,dash:el('dash').checked,mode:el('mode').value,radius:num('radius',0,200),
+    matchLine:el('matchLine').checked,noteColor:el('noteColor').value,
+    startSide:el('startSide').value,endSide:el('endSide').value,startTip:el('startTip').value,endTip:el('endTip').value,
+    color:el('color').value,width:num('width',1,20),gap:num('gap',0,150),shift:num('shift',-2000,2000),note:el('note').value.trim()}
+  if(s.mode!=='bend') s.shift=0
+  el('shift').disabled=s.mode!=='bend'
+  parent.postMessage({pluginMessage:{action,tab,s,editing}},'*')
+}
+function show(tab){
+  for(const b of document.querySelectorAll('nav button')){
+    const active=b.dataset.tab===tab
+    el(b.dataset.tab).hidden=!active
+    b.classList.toggle('active',active)
+  }
+  el('result').textContent=''
+}
+let colors=[],registering=false,pendingSlot=-1
+const slots=Array.from(document.querySelectorAll('#palette .slot'))
+document.addEventListener('click',e=>{if(!e.target.closest('#paintPanel'))el('paintPanel').open=false})
+function drawPalette(){
+  el('registerColor').textContent=registering?'취소':'등록'
+  el('swatch').style.background=el('color').value
+  el('currentColor').textContent=variable?'◇ '+variable.name:el('color').value.toUpperCase()
+  el('currentColor').title=el('currentColor').textContent
+  el('noteColor').disabled=el('matchLine').checked
+  if(el('matchLine').checked)el('noteColor').value=el('color').value
+  el('hex').value=el('color').value.toUpperCase()
+  colors.forEach((entry,i)=>{
+    const ref=typeof entry==='object'?entry:null
+    const color=ref?ref.color:entry
+    const b=slots[i],dot=document.createElement('i')
+    const label=document.createElement('span')
+    dot.style.background=color
+    label.textContent=registering?(i+1)+'번 저장':ref?'◇ '+ref.name.split('/').pop():color.toUpperCase()
+    b.replaceChildren(registering?String(i+1):dot)
+    b.setAttribute('aria-label',label.textContent)
+    b.title=registering?(variable?variable.name:el('color').value)+' 저장':ref?ref.name+' · '+color:color+' 선택'
+    const active=ref?variable&&ref.key===variable.key:!variable&&color===el('color').value
+    b.setAttribute('aria-pressed',String(Boolean(!registering&&active)))
+  })
+}
+el('registerColor').onclick=()=>{
+  if(!el('hex').reportValidity())return
+  registering=!registering;drawPalette()
+}
+slots.forEach((b,i)=>b.onclick=()=>{
+  if(registering){
+    const next=colors.slice()
+    next[i]=variable?{...variable,color:el('color').value}:el('color').value
+    registering=false
+    for(const item of [...slots,el('registerColor')])item.disabled=true
+    parent.postMessage({pluginMessage:{action:'palette',colors:next}},'*')
+  }else if(typeof colors[i]==='object'){
+    pendingSlot=i
+    ask('chooseVariable',{ref:colors[i]})
+    return
+  }else{
+    request++
+    bind(null)
+    el('color').value=colors[i]
+    send('settings')
+  }
+  drawPalette()
+})
+for(const b of document.querySelectorAll('button')) if(!b.closest('#palette,#binding,#picker')) b.onclick=()=>{
+  if(b.dataset.tab){show(b.dataset.tab);send('tab',b.dataset.tab)}
+  else send(b.id)
+}
+document.oninput=e=>{
+  if(e.target===el('hex')){
+    if(!e.target.validity.valid)return
+    el('color').value='#'+e.target.value.replace('#','')
+  }
+  if(e.target===el('color')||e.target===el('hex')){request++;bind(null)}
+  drawPalette();send('settings')
+}
+onmessage=e=>{
+  const m=e.data.pluginMessage
+  if(!m)return
+  if(m.pickerId){
+    if(m.pickerId!==request)return
+    if(m.pickerError)el(el('picker').hidden?'result':'results').textContent=m.pickerError
+    if(m.collections){
+      collections=m.collections
+      el('warning').textContent=m.warning
+      for(const c of collections)el('collections').add(new Option(c.name))
+      if(collections.length)el('collections').onchange()
+      else el('results').textContent='사용할 수 있는 컬렉션이 없습니다.'
+    }
+    if(m.variables){variables=m.variables;list()}
+    if(m.chosen){
+      if(el('picker').hidden&&pendingSlot>=0)colors[pendingSlot]=m.chosen
+      pendingSlot=-1
+      closePicker();bind(m.chosen);el('color').value=m.color;drawPalette();send('settings')
+    }
+    return
+  }
+  if(m.palette){
+    colors=m.palette
+    for(const item of [...slots,el('registerColor')])item.disabled=false
+    drawPalette()
+  }
+  if(m.tab||m.names){registering=false;drawPalette()}
+  if(m.tab)show(m.tab)
+  if('editing' in m){
+    editing=m.editing
+    el('connect').textContent=editing?'선택한 연결선 저장':'연결 / 설정 적용'
+  }
+  if(m.settings){
+    const s=m.settings
+    el('matchLine').checked=s.matchLine!==false
+    el('noteColor').value=s.noteColor||s.color
+    closePicker();bind(s.variable)
+    for(const k of ['mode','width','color','gap','shift','note','startTip','endTip'])el(k).value=s[k]
+    for(const k of ['startSide','endSide'])el(k).value=s[k]||'auto'
+    el('radius').value=s.radius||0
+    el('dash').checked=s.dash
+    drawPalette()
+    el('shift').disabled=s.mode!=='bend'
+  }
+  if(m.names){
+    el('names').textContent=m.names.length===2?m.names.join(' → '):'연결선 또는 두 개체를 선택하세요'
+    el('names').title=el('names').textContent
+    el('connect').disabled=el('reverse').disabled=m.names.length!==2
+  }
+  if(m.count!==undefined){
+    el('count').textContent='인스턴스 '+m.count+'개 선택됨'
+    el('apply').disabled=el('remove').disabled=!m.count
+  }
+  if('message' in m)el('result').textContent=m.message
+}
+send('ready')
+</script></html>
