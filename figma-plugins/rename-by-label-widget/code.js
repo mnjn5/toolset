@@ -1,33 +1,35 @@
 const key = 'labelSuffix'
-function readLabel(instance) {
-  const props = instance.componentProperties || {}
-  const matches = Object.keys(props).filter(name => {
-    const clean = name.split('#')[0].replace(/[\u200B-\u200F\uFEFF]/g,'').trim()
-    return /^(label|레이블|라벨)$/i.test(clean)
-  })
-  for (const type of ['TEXT','VARIANT','BOOLEAN']) {
-    for (const name of matches) {
-      const prop = props[name]
-      if (prop.type !== type || prop.value == null) continue
-      const value = String(prop.value).replace(/\s+/g,' ').trim()
-      if (value) return {value}
-    }
-  }
-  if (!matches.length) return {reason:'Label 속성 없음'}
-  return {reason:matches.every(k=>props[k].type==='INSTANCE_SWAP')?'인스턴스 교체 속성':'빈 값'}
+function propertyName(name) {
+  return name.split('#')[0].replace(/[\u200B-\u200F\uFEFF]/g,'').trim()
 }
-function rename(node, remove) {
+function readLabel(instance, selected) {
+  const props = instance.componentProperties || {}
+  const values = []
+  for (const wanted of selected) {
+    const name = Object.keys(props).find(k=>propertyName(k).toLowerCase()===wanted.toLowerCase())
+    if (!name) continue
+    const prop = props[name]
+    if (!['TEXT','VARIANT','BOOLEAN'].includes(prop.type) || prop.value == null) continue
+    const value = String(prop.value).replace(/\s+/g,' ').trim()
+    if (value) values.push(value)
+  }
+  return values.length ? {value:values.join(' / ')} : {reason:'선택한 속성 값 없음'}
+}
+async function rename(node, remove, selected) {
   const old = node.getPluginData(key)
   const tracked = old && node.name.endsWith(old)
-  const base = tracked ? node.name.slice(0, -old.length) : node.name
+  let base = tracked ? node.name.slice(0, -old.length) : node.name
   let suffix = ''
   if (remove) {
     if (!tracked) return '제거할 기록 없음'
   } else {
-    const label = readLabel(node)
+    const label = readLabel(node, selected)
     if (label.reason) return label.reason
+    const component = await node.getMainComponentAsync()
+    if (!component) return '원본 컴포넌트 없음'
+    base = component.parent && component.parent.type === 'COMPONENT_SET' ? component.parent.name : component.name
     suffix = ' (' + label.value + ')'
-    if (!tracked && base.endsWith(suffix)) return '이미 적용됨'
+
   }
   if (base + suffix === node.name) return '이미 적용됨'
   node.setPluginData(key, suffix)
@@ -424,7 +426,7 @@ function openPanel(tab) {
         }
       }
       const ids=nodes.map(n=>n.id)
-      send({names:nodes.map(n=>n.name),editing:null,message:'',count:tab==='label'?selection().length:0})
+      send({names:nodes.map(n=>n.name),editing:null,message:'',count:tab==='label'?selection().length:0,properties:tab==='label'?[...new Set(selection().flatMap(n=>Object.entries(n.componentProperties||{}).filter(([,p])=>['TEXT','VARIANT','BOOLEAN'].includes(p.type)).map(([k])=>propertyName(k))))]:[]})
       if(auto && tab==='flow' && options && options.auto && ids.length===2 &&
         ids.some(id=>!previous.includes(id))){
         const s=options
@@ -442,7 +444,7 @@ function openPanel(tab) {
       startXmlImport(connect)
       return
     }
-    figma.showUI(__html__,{title:'FlowAssistor',width:366,height:590,themeColors:true})
+    figma.showUI(__html__,{title:'FlowAssistor',width:366,height:630,themeColors:true})
     figma.on('selectionchange',()=>refresh(true))
     async function picker(msg){
       const reply=data=>send(Object.assign({pickerId:msg.pickerId},data))
@@ -468,7 +470,7 @@ function openPanel(tab) {
         }
       }catch(e){reply({pickerError:'색상 변수를 불러오지 못했습니다. '+e.message})}
     }
-    figma.ui.onmessage=msg=>{
+    figma.ui.onmessage=async msg=>{
       const action=msg.action
       if(['collections','variables','chooseVariable'].includes(action)){picker(msg);return}
       if(action==='palette'){
@@ -586,13 +588,28 @@ function openPanel(tab) {
         })
         return
       }
+      if(action==='setLabelValue'){
+        let changed=0,skipped=0,failed=0
+        for(const node of selection()){
+          try{
+            const props=node.componentProperties||{}
+            const label=Object.keys(props).find(k=>/^(label|레이블|라벨)$/i.test(propertyName(k))&&props[k].type==='TEXT')
+            if(!label){skipped++;continue}
+            node.setProperties({[label]:String(msg.labelValue??'')})
+            changed++
+          }catch(e){failed++}
+        }
+        if(changed)figma.commitUndo()
+        status('Label 값 변경 '+changed+'개 · 속성 없음 '+skipped+'개 · 실패 '+failed+'개')
+        return
+      }
       if(action!=='apply'&&action!=='remove') return
       let changed=0,failed=0
       const reasons={},details=[]
       const nodes=selection()
       for(const node of nodes){
         try{
-          const result=rename(node,action==='remove')
+          const result=await rename(node,action==='remove',Array.isArray(msg.properties)?msg.properties:['Label'])
           if(result===true) changed++
           else {
             reasons[result]=(reasons[result]||0)+1

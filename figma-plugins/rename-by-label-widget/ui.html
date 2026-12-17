@@ -57,11 +57,24 @@ output{white-space:pre-line}
 #picker{position:fixed;inset:0;background:var(--figma-color-bg,#fff);padding:16px;overflow:auto}
 #picker select,#picker input{width:100%;margin-bottom:10px}
 #results button{display:block;width:100%;text-align:left;height:auto;overflow-wrap:anywhere;padding:8px;margin-bottom:4px}
+.flow-toggles{gap:6px}
+.flow-toggles label{position:relative;cursor:pointer}
+.flow-toggles input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.flow-toggles span{display:grid;place-items:center;height:32px;border:1px solid var(--figma-color-border,#ddd);border-radius:7px;background:var(--figma-color-bg,#fff);font-weight:600}
+.flow-toggles label:hover span{border-color:#147356}
+.flow-toggles input:checked+span{background:#147356;color:#fff;border-color:#147356}
+.flow-toggles input:focus-visible+span{outline:2px solid #538aff;outline-offset:1px}
+#propertyChoices{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#propertyChoices label{flex:none;position:relative;cursor:pointer}
+#propertyChoices input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+#propertyChoices span{display:block;padding:5px 10px;border:1px solid var(--figma-color-border,#ddd);border-radius:7px}
+#propertyChoices input:checked+span{background:#147356;color:white;border-color:#147356}
+#propertyChoices input:focus-visible+span{outline:2px solid #538aff}
 </style>
 <nav><button data-tab="flow">↳　Flow</button><button data-tab="label">Aa　Label</button></nav>
 <section id="flow">
 <div class="row"><span id="names">두 개체를 선택하세요</span><button id="reverse" title="방향 바꾸기">⇄</button></div>
-<div class="row"><label><input id="auto" type="checkbox" checked>자동 연결</label><label><input id="autoRefresh" type="checkbox" checked>자동 갱신</label><label><input id="dash" type="checkbox">점선</label></div>
+<div class="row flow-toggles"><label><input id="auto" type="checkbox" checked><span>자동 연결</span></label><label><input id="autoRefresh" type="checkbox" checked><span>자동 갱신</span></label><label><input id="dash" type="checkbox"><span>점선</span></label></div>
 <div class="row"><label>경로<select id="mode"><option value="auto">자동 우회</option><option value="bend">직각</option><option value="line">직선</option></select></label>
 <label>반경 px<input id="radius" type="number" min="0" max="200" value="0"></label>
 <label>두께 px<input id="width" type="number" min="1" max="20" value="2"></label></div>
@@ -82,9 +95,11 @@ output{white-space:pre-line}
 <div class="row"><button id="selectedUpdate">선택 갱신</button><button id="update">전체 갱신</button><button id="delete">선택 선 삭제</button></div>
 </section>
 <section id="label" hidden>
-<div class="card"><strong id="count"></strong><p>Button　→　Button (로그인)</p>프레임을 선택하면 중첩 인스턴스도 포함합니다.</div>
+<div class="card"><strong id="count"></strong><p id="preview">이름에 선택한 속성 값을 붙입니다.</p>프레임을 선택하면 중첩 인스턴스도 포함합니다.</div>
+<div class="card"><label>인스턴스 Label 값<input id="labelValue" type="text" placeholder="새 Label 값"></label><button id="setLabelValue" style="width:100%;margin-top:8px" disabled>Label 값 변경</button></div>
+<div>이름에 붙일 속성</div><div id="propertyChoices"></div>
 <div class="row"><button id="apply" class="primary">레이블 적용</button><button id="remove">레이블 제거</button></div>
-<p>인스턴스의 Label 속성 값을 이름 뒤에 붙입니다. 대소문자는 구분하지 않으며 라벨과 레이블도 인식합니다. 제거할 때는 위젯이 붙인 부분만 지웁니다.</p>
+<p>선택한 속성 값을 표시된 순서대로 이름 뒤에 붙입니다. 제거할 때는 위젯이 붙인 부분만 지웁니다.</p>
 </section>
 <output aria-live="polite" id="result"></output>
 <aside id="picker" hidden>
@@ -181,6 +196,43 @@ function mark(key){
 el('unlink').onclick=()=>{bind(null);mark('color');drawPalette();send('settings')}
 el('query').oninput=e=>{e.stopPropagation();list()}
 el('collections').onchange=()=>ask('variables',{collection:collections[el('collections').selectedIndex]})
+let propertySelection=new Set()
+let knownProperties=new Set()
+function showProperties(properties){
+  const names=[...new Set(properties||[])]
+  names.sort((a,b)=>{
+    const rank=n=>/^(label|레이블|라벨)$/i.test(n)?0:/^size$/i.test(n)?1:2
+    return rank(a)-rank(b)||a.localeCompare(b)
+  })
+  const box=el('propertyChoices')
+  box.replaceChildren()
+  for(const name of names){
+    if(!knownProperties.has(name)){
+      if(/^(label|레이블|라벨)$/i.test(name))propertySelection.add(name)
+      knownProperties.add(name)
+    }
+    const label=document.createElement('label')
+    const input=document.createElement('input')
+    input.type='checkbox';input.value=name;input.checked=propertySelection.has(name)
+    const span=document.createElement('span')
+    span.textContent=name
+    input.onchange=()=>{
+      if(input.checked)propertySelection.add(name)
+      else propertySelection.delete(name)
+      updatePropertyPreview()
+    }
+    label.append(input,span);box.append(label)
+  }
+  updatePropertyPreview()
+}
+function selectedProperties(){
+  return Array.from(el('propertyChoices').querySelectorAll('input:checked'),i=>i.value)
+}
+function updatePropertyPreview(){
+  const selected=selectedProperties()
+  el('apply').disabled=!selected.length||!el('count').textContent.match(/[1-9]/)
+  el('preview').textContent=selected.length?'이름 ('+selected.join(' / ')+')':'속성을 선택하세요.'
+}
 function send(action,tab){
   const s={variable,auto:el('auto').checked,dash:el('dash').checked,mode:el('mode').value,radius:num('radius',0,200),
     matchLine:el('matchLine').checked,noteColor:el('noteColor').value,
@@ -188,7 +240,7 @@ function send(action,tab){
     color:el('color').value,width:num('width',1,20),gap:num('gap',0,150),shift:num('shift',-2000,2000),note:el('note').value.trim()}
   if(s.mode!=='bend') s.shift=0
   el('shift').disabled=s.mode!=='bend'
-  parent.postMessage({pluginMessage:{action,tab,s,editing,batch,fields:[...fields],autoRefresh:el('autoRefresh').checked}},'*')
+  parent.postMessage({pluginMessage:{action,tab,s,editing,batch,labelValue:el('labelValue').value,fields:[...fields],properties:selectedProperties(),autoRefresh:el('autoRefresh').checked}},'*')
 }
 function show(tab){
   for(const b of document.querySelectorAll('nav button')){
@@ -329,6 +381,8 @@ onmessage=e=>{
   if(m.count!==undefined){
     el('count').textContent='인스턴스 '+m.count+'개 선택됨'
     el('apply').disabled=el('remove').disabled=!m.count
+    el('setLabelValue').disabled=!m.count
+    showProperties(m.properties)
   }
   if('message' in m)el('result').textContent=m.message
 }
